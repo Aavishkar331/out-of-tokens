@@ -12,13 +12,13 @@ You are stuck in bed on exam morning. You can't move. You can only type to a rob
 
 Type what you want and press Enter. Use any words, in any language.
 
-- Each word costs 1 token. Words over 8 letters cost more.
+- Each word costs 1 token. Words over 8 letters cost more, and gluing words together does not help.
 - The robot never fixes your sentence. If you leave something out, you find out what.
 - You get one pool of tokens for the whole run. Run out and you start over.
 
 ## Modes
 
-- **Story:** ten handmade rooms, 60 tokens for all of them.
+- **Story:** twelve handmade rooms, 50 tokens for all of them. There is one more, if you find it.
 - **Daily:** the same three rooms for everyone, new each day, with one shared pool and a streak.
 - **Endless:** 30 tokens, new rooms forever. Each room pays back a little.
 
@@ -37,9 +37,9 @@ The AI is the control scheme. `api/plan.js` gives a language model the room and 
 
 It understands slang, other languages and made-up shorthand like `~fire key->door notes->me`, but it is told to do only what was said: never help, never complete, never warn. The game never shows the moves it picked: you watch the robot and work out what you forgot to say.
 
-The AI never decides what happens. `src/sim.ts` runs the program with fixed rules, so the same plan always gives the same result. Temperature is 0 and answers are cached.
+The AI never decides what happens. `src/sim.ts` runs the program with fixed rules, so the same plan always gives the same result. Temperature is 0. Every message is sent to the model, nothing is cached.
 
-**Free models:** Groq `openai/gpt-oss-120b`, then `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, `llama-3.3-70b-versatile`, then Gemini Flash-Lite. If none answer, a small offline parser takes over for simple sentences.
+**Free models:** Groq `openai/gpt-oss-120b`, then `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, then Gemini Flash-Lite. If none answer, a small offline parser takes over for simple sentences.
 
 ## How rooms are made and checked
 

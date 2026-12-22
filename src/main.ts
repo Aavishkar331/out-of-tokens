@@ -1,6 +1,6 @@
 import '@fontsource/jersey-10'; import '@fontsource/vt323'; import './style.css';
 import { fresh, run, parse, tokens, type Program, type Room, type State } from './sim.ts';
-import { ROOMS, makeRoom } from './rooms.ts'; import { View, load } from './view.ts'; import * as snd from './audio.ts';
+import { ROOMS, SECRET, makeRoom } from './rooms.ts'; import { View, load } from './view.ts'; import * as snd from './audio.ts';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 const rngFrom = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -8,29 +8,29 @@ const today = () => new Date().toLocaleDateString('en-CA');
 interface Save { spent: number; endless: number; daily: Record<string, number>; streak: number; last: string; reached: number; left: number }
 const save: Save = { spent: 0, endless: 0, daily: {}, streak: 0, last: '', reached: 0, left: 0, ...JSON.parse(localStorage.getItem('out-of-tokens') || '{}') }; const keep = () => { try { localStorage.setItem('out-of-tokens', JSON.stringify(save)); } catch { /* private mode */ } };
 const view = new View($('#room')), screen = $('#screen'), card = $('#card'), msg = $<HTMLInputElement>('#msg'), say = (t: string) => { $('#say').textContent = t; };
-type Mode = 'story' | 'daily' | 'endless';
+type Mode = 'story' | 'daily' | 'endless' | 'secret';
 let mode: Mode = 'story', at = 0, room: Room, s: State, wallet = 0, full = 1, attempt = 0, busy = false, daily: Room[] = [], rng = rngFrom(1), tries = 0, turn = 0, lastLesson = '', fromTop = true;
-const list = () => (mode === 'story' ? ROOMS : daily);
-/** One pool of tokens for the whole run: 60 for all ten rooms, less if you continue from a later one. */
-const POOL = 60, pool = (from: number) => { const p = (l: Room[]) => l.reduce((a, q) => a + q.par, 0); return mode === 'story' ? Math.ceil(POOL * p(ROOMS.slice(from)) / p(ROOMS)) : Math.ceil(p(daily) * 1.5); };
+const list = () => (mode === 'story' ? ROOMS : mode === 'secret' ? [SECRET] : daily);
+/** One pool of tokens for the whole run: 50 for all the rooms, less if you continue from a later one. */
+const POOL = 50, pool = (from: number) => { const p = (l: Room[]) => l.reduce((a, q) => a + q.par, 0); return mode === 'secret' ? 24 : mode === 'story' ? Math.ceil(POOL * p(ROOMS.slice(from)) / p(ROOMS)) : Math.ceil(p(daily) * 1.15); };
 
 function hud() {
   $('#left').textContent = String(wallet); const q = Math.max(0, Math.min(1, wallet / full)); $('#bar').style.width = q * 100 + '%'; $('.wallet').classList.toggle('low', wallet <= Math.max(room.par, full * 0.15));
-  $('#where').textContent = mode === 'story' ? `Room ${at + 1} of ${ROOMS.length}: ${room.title}` : mode === 'daily' ? `Daily, room ${at + 1} of 3` : `Endless, room ${at + 1}`; $('#want').textContent = room.want;
+  $('#where').textContent = mode === 'story' ? `Room ${at + 1} of ${ROOMS.length}: ${room.title}` : mode === 'secret' ? 'Secret room: ' + room.title : mode === 'daily' ? `Daily, room ${at + 1} of 3` : `Endless, room ${at + 1}`; $('#want').textContent = room.want;
   $('#par').textContent = mode === 'endless' ? `Par ${room.par} tokens` : `${wallet} tokens for ${list().length - at === 1 ? 'the last room' : `${list().length - at} rooms`}`; $('#mute').textContent = snd.muted ? 'Sound off' : 'Sound on'; cost();
 }
 function cost() { const n = tokens(msg.value), c = $('#cost'); c.textContent = n === 1 ? '1 token' : `${n} tokens`; c.classList.toggle('over', n > wallet); $<HTMLButtonElement>('#send').disabled = busy || !n; }
-function enter(r: Room) { room = r; s = fresh(room); view.set(s); attempt = 0; tries = 0; card.hidden = true; $('#plan').innerHTML = ''; msg.value = ''; msg.placeholder = at === 0 && mode === 'story' ? 'Type what you want. Try: bring coffee' : 'Tell the robot what to do'; say(mode === 'story' && at === 0 ? 'Hello. I do exactly what you say. Every word costs a token. You get 60 for the whole morning.' : ['Ready.', 'New room. Same me.', 'I have no concerns. I never do.', 'Awaiting words.'][at % 4]); busy = false; hud(); focus(); }
+function enter(r: Room) { room = r; s = fresh(room); view.set(s); attempt = 0; tries = 0; card.hidden = true; $('#plan').innerHTML = ''; msg.value = ''; msg.placeholder = at === 0 && mode === 'story' ? 'Type what you want. Try: bring coffee' : 'Tell the robot what to do'; say(mode === 'story' && at === 0 ? 'Hello. I do exactly what you say. Every word costs a token. You get 50 for the whole morning.' : ['Ready.', 'New room. Same me.', 'I have no concerns. I never do.', 'Awaiting words.'][at % 4]); busy = false; hud(); focus(); }
 const focus = () => { if (!matchMedia('(pointer: coarse)').matches) msg.focus({ preventScroll: true }); };
 function again() { s = fresh(room); view.set(s); attempt = 0; card.hidden = true; $('#plan').innerHTML = ''; say(['Let us never speak of that.', 'I feel new. I am new.', 'Again? I love again.'][tries % 3]); busy = false; hud(); focus(); }
 
 async function plan(text: string): Promise<{ p: Program; line: string }> {
   const things = s.objs.filter(o => !o.gone && o.id !== 'you').map(o => ({ id: o.id, name: o.name, ...(o.note && !(o.tag && o.tag !== 'trash') ? { note: o.note } : {}), loose: !!o.item, right: o.x - s.x, down: o.y - s.y, far: Math.abs(o.x - s.x) + Math.abs(o.y - s.y) }));
   try {
-    const r = await fetch('/api/plan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, things, fire: s.fire.size > 0, holding: s.hold }), signal: AbortSignal.timeout(13000) }); if (!r.ok) throw new Error(String(r.status));
-    const { plan: q } = await r.json(), ids = new Set([...s.objs.map(o => o.id), 'fire', 'you']), ok = (v: unknown): string | undefined => (typeof v === 'string' && ids.has(v) ? v : undefined);
+    const r = await fetch('/api/plan?q=' + encodeURIComponent(JSON.stringify({ text: text.toLowerCase().replace(/\s+/g, ' '), things, fire: s.fire.size > 0, ...(s.objs.some(o => o.id === 'boat') ? { river: true } : {}), holding: s.hold })), { signal: AbortSignal.timeout(13000) }); if (!r.ok) throw new Error(String(r.status));
+    const { plan: q } = await r.json(), ids = new Set([...s.objs.map(o => o.id), 'fire', 'river', 'you']), ok = (v: unknown): string | undefined => (typeof v === 'string' && ids.has(v) ? v : undefined);
     const steps = (q.steps as any[]).slice(0, 14).map(x => ({ do: String(x.do), what: Array.isArray(x.what) ? x.what.map(ok).filter(Boolean) as string[] : ok(x.what), to: ok(x.to), ...(typeof x.name === 'string' ? { name: x.name.slice(0, 18) } : {}), ...(['left', 'right', 'up', 'down'].includes(x.dir) ? { dir: x.dir as string, n: Math.min(12, Math.max(1, Math.round(Number(x.n)) || 1)) } : {}) })).filter(x => !(Array.isArray(x.what) && !x.what.length));
-    return { p: { steps, avoid: (Array.isArray(q.avoid) ? q.avoid : []).map(ok).filter(Boolean) as string[], quiet: q.quiet === true, careful: q.careful === true, pace: typeof q.pace === 'string' ? q.pace : '' }, line: typeof q.say === 'string' ? q.say.slice(0, 70) : '' };
+    return { p: { steps, avoid: (Array.isArray(q.avoid) ? q.avoid : []).map(ok).filter(Boolean) as string[], quiet: q.quiet === true, careful: q.careful === true, pace: typeof q.pace === 'string' ? q.pace : '', boat: q.boat === true }, line: typeof q.say === 'string' ? q.say.slice(0, 70) : '' };
   } catch { const p = parse(text, s); return { p, line: p.steps.length ? 'My cloud brain is busy. Using the small one.' : 'My cloud brain is busy. Try simple words, like "bring coffee".' }; }
 }
 async function send() {
@@ -67,9 +67,9 @@ function finish() {
   let extra = '';
   if (mode === 'story' && fromTop) { extra = wallet > save.left && save.left ? 'New best.' : save.left ? `Your best is ${Math.max(save.left, wallet)}.` : ''; save.left = Math.max(save.left, wallet); keep(); }
   if (mode === 'daily') { const d = today(), first = save.daily[d] === undefined; if (first) { const y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA'); save.streak = save.last === y ? save.streak + 1 : 1; save.last = d; } save.daily = { [d]: Math.max(wallet, save.daily[d] ?? 0) }; keep(); extra = `Best today ${save.daily[d]}. Streak ${save.streak}.`; }
-  $('#game').hidden = true; screen.innerHTML = ''; const d = el('section', 'end'); d.append(el('p', 'kick', mode === 'story' ? 'You made it to the exam' : 'Daily finished'), el('h1', '', `${wallet} left`), el('p', 'lead', `You had ${full} tokens and used ${full - wallet}. ${extra}`), el('p', 'moral', 'The robot was never stupid. It just did what you said. So next time, before you press send: what did you leave out?'));
+  $('#game').hidden = true; screen.innerHTML = ''; const d = el('section', 'end'); d.append(el('p', 'kick', mode === 'story' ? 'You made it to the exam' : mode === 'secret' ? 'Everyone is across' : 'Daily finished'), el('h1', '', `${wallet} left`), el('p', 'lead', `You had ${full} tokens and used ${full - wallet}. ${extra}`), el('p', 'moral', 'The robot was never stupid. It just did what you said. So next time, before you press send: what did you leave out?'));
   const row = el('div', 'row'), b = (t: string, c: string, f: () => void) => { const x = el('button', c, t); x.onclick = () => { snd.click(); f(); }; row.append(x); return x; };
-  b(mode === 'story' ? 'Try Endless' : 'Play it again', 'main', () => start(mode === 'story' ? 'endless' : 'daily')).focus(); const sh = b('Copy my score', '', async () => { const t = `Out of Tokens${mode === 'daily' ? `, daily ${today()}` : ''}\nI finished with ${wallet} of ${full} tokens left.\nCan you say it in fewer?\n${location.origin}`; try { await navigator.clipboard.writeText(t); sh.textContent = 'Copied'; } catch { sh.textContent = 'Copy is blocked here'; } }); b('Menu', '', title); d.append(row); screen.append(d); snd.good();
+  b(mode === 'daily' ? 'Play it again' : 'Try Endless', 'main', () => start(mode === 'daily' ? 'daily' : 'endless')).focus(); if (mode === 'story') b('Fall asleep in the exam', '', () => start('secret')); const sh = b('Copy my score', '', async () => { const t = `Out of Tokens${mode === 'daily' ? `, daily ${today()}` : ''}\nI finished with ${wallet} of ${full} tokens left.\nCan you say it in fewer?\n${location.origin}`; try { await navigator.clipboard.writeText(t); sh.textContent = 'Copied'; } catch { sh.textContent = 'Copy is blocked here'; } }); b('Menu', '', title); d.append(row); screen.append(d); snd.good();
 }
 function start(m: Mode, room0 = 0) {
   turn++; mode = m; at = room0; lastLesson = ''; fromTop = room0 === 0; card.hidden = true; screen.innerHTML = ''; $('#game').hidden = false; snd.wake(); snd.music('play');
@@ -78,11 +78,12 @@ function start(m: Mode, room0 = 0) {
 function title() {
   turn++; $('#game').hidden = true; screen.innerHTML = ''; snd.music('title'); const done = save.reached, d = el('section', 'title'), bot = document.createElement('i'); bot.className = 'bot';
   d.append(bot, el('h1', '', 'Out of Tokens'), el('p', 'lead', 'Every day I tell an AI what to do. It does exactly what I said, which is never what I meant.')); const row = el('div', 'row'), b = (t: string, n: string, c: string, f: () => void) => { const x = el('button', c, t); x.append(el('small', '', n)); x.onclick = () => { snd.wake(); snd.click(); f(); }; row.append(x); return x; };
-  b(done && done < ROOMS.length ? 'Continue' : 'Play', done && done < ROOMS.length ? `Room ${done + 1} of ${ROOMS.length}` : save.left ? `Best ${save.left} tokens left` : 'Ten rooms, 60 tokens', 'main', () => start('story', done < ROOMS.length ? done : 0)).focus({ preventScroll: true }); b('Daily', save.daily[today()] !== undefined ? `Today ${save.daily[today()]} left. Streak ${save.streak}` : 'Same three rooms for everyone', '', () => start('daily')); b('Endless', save.endless ? `Best ${save.endless} rooms` : 'How far do 30 tokens go?', '', () => start('endless')); d.append(row);
+  b(done && done < ROOMS.length ? 'Continue' : 'Play', done && done < ROOMS.length ? `Room ${done + 1} of ${ROOMS.length}` : save.left ? `Best ${save.left} tokens left` : `${ROOMS.length} rooms, ${POOL} tokens`, 'main', () => start('story', done < ROOMS.length ? done : 0)).focus({ preventScroll: true }); b('Daily', save.daily[today()] !== undefined ? `Today ${save.daily[today()]} left. Streak ${save.streak}` : 'Same three rooms for everyone', '', () => start('daily')); b('Endless', save.endless ? `Best ${save.endless} rooms` : 'How far do 30 tokens go?', '', () => start('endless')); d.append(row);
   if (done) { const g = el('div', 'levels'); g.append(el('p', '', 'Rooms')); ROOMS.forEach((r, i) => { const x = el('button', i < done ? 'done' : '', String(i + 1)) as HTMLButtonElement; x.title = r.title; x.disabled = i > done; x.onclick = () => { snd.wake(); start('story', i); }; g.append(x); }); d.append(g); }
   d.append(el('p', 'foot', save.spent ? `You have spent ${save.spent} tokens in total.` : 'You type. The robot obeys. Words cost tokens.')); screen.append(d);
 }
 $('#chat').onsubmit = e => { e.preventDefault(); void send(); }; msg.oninput = cost; $('#menu').onclick = title; $('#mute').onclick = () => { snd.toggleMute(); hud(); };
 $('#reset').onclick = () => { if (busy) return; again(); }; $('#hint').onclick = () => { if (!busy) say(room.hint); }; $('#room').onpointerdown = () => (view.fast = true); addEventListener('pointerup', () => (view.fast = false));
+let typed = ''; addEventListener('keydown', e => { if (!$('#game').hidden || !document.querySelector('.title')) return; typed = (typed + e.key.toLowerCase()).slice(-3); if (typed === 'fox') { typed = ''; setTimeout(() => start('secret')); } }); // easter egg
 if (import.meta.env.DEV) Object.assign(window, { G: { get s() { return s; }, get room() { return room; }, start, view } });
 load().then(title).catch(() => screen.append(el('p', 'lead', 'The art did not load. Please refresh.')));

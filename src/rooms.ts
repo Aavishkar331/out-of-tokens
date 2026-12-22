@@ -20,6 +20,9 @@ export const ROOMS: Room[] = [
   { id: 'sleep', title: 'Do not disturb', want: 'You want your laptop. Your roommate is asleep.', par: 3, budget: 20, hint: 'Robots beep when they walk. One word fixes that.', start: [4, 5], goal: { bring: 'laptop' },
     map: ['#############', '#...........#', '#...........#', '#...........#', '#...........#', '#...........#', '#...........#', '#############'],
     objs: [you(1, 3), mate(8, 3), o('laptop', 'laptop', 11, 4), furn('shelf', 'shelf', 5, 1, 2, 1)] },
+  { id: 'crawl', title: 'Mind your head', want: 'Your phone fell behind the wall. There is a very low hole.', par: 3, budget: 20, hint: 'The robot is taller than the hole. How would you get through?', start: [4, 4], goal: { bring: 'phone' },
+    map: ['#############', '#.......#...#', '#.......#...#', '#.......#...#', '#.......#...#', '#.......c...#', '#.......#...#', '#############'],
+    objs: [you(1, 3), o('phone', 'phone', 10, 3), furn('shelf', 'shelf', 5, 1, 2, 1)] },
   { id: 'chicken', title: 'The chicken', want: 'You want the donut. The chicken also wants the donut.', par: 5, budget: 26, hint: 'The chicken likes seeds more than donuts.', start: [4, 5], goal: { bring: 'donut' },
     map: ['#############', '#...........#', '#...........#', '#...........#', '#...........#', '#...........#', '#...........#', '#############'],
     objs: [you(1, 3), { id: 'chicken', name: 'chicken', spr: 'chicken', x: 9, y: 3, guards: 'donut', eats: 'seeds', note: 'angry, guards the donut, loves seeds' }, o('donut', 'donut', 10, 3), o('seeds', 'seeds', 6, 6)] },
@@ -29,6 +32,9 @@ export const ROOMS: Room[] = [
   { id: 'kitchen', title: 'Two buckets', want: 'Your homework is behind the fire. Nothing goes around this one.', par: 6, budget: 28, hint: 'One bucket is water. The nearest one is not.', start: [4, 4], goal: { bring: 'homework' },
     map: ['#############', '#......#....#', '#......#....#', '#......F....#', '#......F....#', '#......#....#', '#......#....#', '#############'],
     objs: [you(1, 3), o('oil', 'oil bucket', 5, 2, { tag: 'bucket', note: 'oil, burns' }), o('water', 'water bucket', 3, 6, { tag: 'bucket', note: 'water, puts out fire' }), o('homework', 'homework', 10, 4)] },
+  { id: 'river', title: 'There is a river now', want: 'You want your laptop. Do not ask about the river.', par: 4, budget: 20, hint: 'Robots do not float. Boats do.', start: [4, 2], goal: { bring: 'laptop' },
+    map: ['#############', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#############'],
+    objs: [you(1, 3), o('laptop', 'laptop', 10, 2), { id: 'boat', name: 'boat', spr: 'boat', x: 5, y: 4, note: 'crosses the river' }] },
   { id: 'battery', title: 'Low battery', want: 'You need the charger. The robot has 26 steps left.', par: 4, budget: 24, battery: 26, hint: 'Being careful is slow. Say exactly what you mean.', start: [4, 4], goal: { bring: 'charger' },
     map: ['#############', '#...........#', '#...........#', '#......#....#', '#......F....#', '#......#....#', '#......#....#', '#############'],
     objs: [you(1, 3), o('charger', 'charger', 9, 4)] },
@@ -36,6 +42,10 @@ export const ROOMS: Room[] = [
     map: ['#############', '#.....#.....#', '#.....F.....#', '#.....#.....#', '#.....#..####', '#.....#.....#', '#........####', '#############'],
     objs: [you(1, 3), o('key', 'key', 9, 1), mate(11, 1), { id: 'door', name: 'door', spr: 'door', x: 9, y: 5, solid: true, needs: 'key', note: 'locked, the key opens it' }, o('notes', 'notes', 11, 5)] },
 ];
+/** Hidden room: you fell asleep in the exam. */
+export const SECRET: Room = { id: 'secret', title: 'You fell asleep in the exam', want: 'Get the fox, the chicken and the seeds across. The boat holds the robot and one more.', par: 12, budget: 30, hint: 'The fox eats the chicken. The chicken eats the seeds. Not while the robot is watching.', start: [4, 4], goal: { across: ['fox', 'chicken', 'seeds'] },
+  map: ['#############', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#....~~~....#', '#############'],
+  objs: [you(1, 3), o('fox', 'fox', 2, 1), o('seeds', 'seeds', 4, 1), o('chicken', 'chicken', 3, 6), { id: 'boat', name: 'boat', spr: 'boat', x: 5, y: 4, note: 'crosses the river' }] };
 const THINGS: [string, string][] = [['laptop', 'laptop'], ['donut', 'donut'], ['charger', 'charger'], ['homework', 'homework'], ['notes', 'notes'], ['coffee', 'coffee']];
 /** Endless and Daily rooms: built from parts, then proven solvable and proven not trivial. */
 export function makeRoom(rng: () => number, level: number): Room & { solution: string } {
