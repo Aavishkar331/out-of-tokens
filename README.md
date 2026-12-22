@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Your robot does exactly what you say. Every word costs a token.</b><br><br>
-  <a href="https://therobotdidnot.live"><b>▶ Play it: therobotdidnot.live</b></a><br>
+  <a href="https://therobotdidnot.live"><b>▶ Play it: therobotdidnot.live</b></a><br><br><a href="https://www.youtube.com/watch?v=6pcqiN56Kv8"><b>Watch the 70 second demo</b></a><br><br>
   <sub>Backup link: <a href="https://the-chosen-one-five.vercel.app">the-chosen-one-five.vercel.app</a></sub>
 </p>
 
