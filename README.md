@@ -9,7 +9,7 @@ A story game about a real daily problem: I have work I could learn from, I hand 
 - Walk with arrows or WASD, or tap where you want to go. **E** talks.
 - Three villagers need help each day, and you have three candles.
 - **Ask the Oracle:** free, instant, impressive. You learn nothing, and it starts to fail the more you rely on it.
-- **Do it yourself:** costs two candles. You wire a real circuit, and you get better at it.
+- **Do it yourself:** costs two candles. You play a real task about your own secret, and you learn real things from it.
 - **Admit you can't:** costs a little Faith.
 - Each night Inquisitor Vesk asks how your work was done. Type anything. She remembers your lies.
 - On the last night you face the Eighth Bell without the Oracle.
@@ -18,21 +18,24 @@ At 100 Suspicion you are exposed. At 100 Faith you are sent up the tower early. 
 
 ## The twist
 
-Skill is not a number the game gives you. If you let the Oracle do every repair, *you, the player*, never learn the circuit puzzle, and the final one is hard. Lies reset each run. Craft carries over.
+Skill is not a number the game gives you. The final trial tests the same real skill as the week's jobs. If you let the Oracle do them all, *you, the player*, never saw the answers. Lies reset each run. Craft carries over.
 
 ## Modes
 
-- **Story:** type something people think you can do but can't. AI turns it into your kingdom.
-- **Daily Storm:** the same circuits for everyone, new each day, with a streak.
-- **Workshop:** endless circuits against the clock.
+- **Story:** type something people think you can do but can't. AI builds the villagers, the jobs and the final trial around that exact skill. Say cooking and you get split stews. Say Kubernetes and you get crashing container ships.
+- **Daily Storm:** the same secret for everyone, new each day, with a streak.
+- **Circuit Workshop:** endless circuits against the clock.
 
 ## How AI is used
 
-One serverless endpoint, `api/ai.js`, with five jobs that all return JSON:
+One serverless endpoint, `api/ai.js`, with eight jobs that all return JSON:
 
 | Job | What it does |
 | --- | --- |
-| weave | Turns the player's secret into a title, prophecy and nine villagers |
+| weave | Finds the skill inside the player's secret, then writes a title, prophecy and nine villagers who need that skill |
+| facts | Writes true and false claims for **Strike the lies** |
+| steps | Writes a real task, in order, with traps, for **Catch the next step** |
+| lesson | Tamsin teaches one true thing before a job |
 | oracle | Writes Pip's confident nonsense, and the claim it commits him to |
 | question | Vesk picks a deed or a contradiction to press on |
 | judge | Reads the player's typed answer against every earlier claim |
@@ -40,11 +43,19 @@ One serverless endpoint, `api/ai.js`, with five jobs that all return JSON:
 
 The AI judges words. Code decides all scores, so a strange reply can't break a run.
 
-**Free models:** Groq `openai/gpt-oss-120b` and `openai/gpt-oss-20b`, then `qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`, then Gemini Flash-Lite. If none answer, handwritten text takes over and the game still finishes.
+**Free models:** Groq `openai/gpt-oss-120b` and `openai/gpt-oss-20b`, then `qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`, then Gemini Flash-Lite. If none answer, the game says so and plays a handwritten story about electronics.
+
+## The minigames
+
+- **Strike the lies:** claims about your skill pop up. Hit the false ones before they escape, and let the true ones go. It is practice at catching an AI that sounds sure.
+- **Catch the next step:** steps of a real task fall in three lanes. Stand under the one that comes next.
+- **Wire the bell:** real circuits, used when the secret is electronics and in the Workshop.
 
 ## How puzzles are made and checked
 
-`src/circuit.ts` generates each circuit from a seed and solves it with nodal analysis: real volts, ohms and amps, in series and parallel. Every puzzle is built from a working solution and then scrambled. Any wiring that gives the bell the right current counts as correct.
+Claims and steps come from the model with a low temperature and are checked for shape before play: a claim set needs both true and false items, and a task needs at least four different steps. Every claim shows the right answer afterwards. The model can still be wrong, which is rather the point of the game.
+
+Circuits in `src/circuit.ts` are built from a working solution, scrambled, and solved with nodal analysis in real volts, ohms and amps. Any wiring that gives the bell the right current counts.
 
 ## Run it
 
@@ -57,7 +68,7 @@ npm run dev
 
 ## Known limits
 
-- Free AI tiers have daily caps. Past them, text is handwritten instead of personal.
+- Free AI tiers have daily caps. Past them, you get the handwritten story instead of your own.
 - Daily Storm streaks and best scores are stored in the browser. There is no online leaderboard.
 - The game is in English only.
 

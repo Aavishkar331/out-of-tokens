@@ -1,6 +1,6 @@
 // Top-down pixel kingdom. Art: Ninja Adventure pack by Pixel-Boy and AAA (CC0).
 export type Phase = 'day' | 'dusk' | 'night' | 'storm';
-export interface Ent { id: string; x: number; y: number; look: string; verb: string; done?: boolean; act: () => void } // x,y in tiles
+export interface Ent { id: string; x: number; y: number; look: string; verb: string; done?: boolean; quiet?: boolean; act: () => void } // x,y in tiles
 export const MW = 64, MH = 48, T = 16;
 const TINT: Record<Phase, number[]> = { day: [255, 252, 240], dusk: [255, 186, 158], night: [84, 98, 168], storm: [150, 84, 122] };
 const N = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
@@ -30,7 +30,7 @@ export class World {
     const box = (a: Uint8Array, x: number, y: number, w: number, h: number, v = 1) => { for (let j = y; j < y + h; j++) for (let k = x; k < x + w; k++) if (k >= 0 && j >= 0 && k < MW && j < MH) a[this.i(k, j)] = v; };
     const P = this.path, S = this.solid;
     [[7, 26, 48, 2], [30, 14, 2, 30], [25, 13, 12, 4], [25, 24, 12, 7], [20, 24, 6, 2], [10, 19, 2, 8], [8, 19, 6, 3], [50, 21, 4, 8], [53, 13, 2, 9], [35, 19, 2, 6], [14, 23, 2, 4], [18, 27, 3, 4], [43, 24, 2, 3], [24, 38, 14, 3]].forEach(([a, b, c, d]) => box(P, a, b, c, d));
-    box(this.water, 0, 41, MW, 7); box(this.water, 48, 4, 13, 7); box(this.water, 51, 3, 8, 1); box(this.water, 40, 33, 6, 4); box(this.water, 41, 32, 4, 1);
+    box(this.water, 0, 41, MW, 7); box(this.water, 48, 4, 13, 7); box(this.water, 40, 33, 6, 4); 
     this.water.forEach((w, i) => { if (w) { S[i] = 1; P[i] = 0; } });
     for (const [x, w] of [[26, 3], [33, 3]]) for (let y = 40; y < 45; y++) for (let k = x; k < x + w; k++) { S[this.i(k, y)] = y === 44 ? 1 : 0; }
     const st = (s: string, sx: number, sy: number, w: number, h: number, x: number, y: number, skip = 1, inset = 0) => { this.stamps.push({ s, sx, sy, w, h, x, y }); box(S, x + inset, y + skip, w - inset * 2, h - skip); };
@@ -50,7 +50,7 @@ export class World {
     const at = (a: Uint8Array, x: number, y: number) => x < 0 || y < 0 || x >= MW || y >= MH || a[this.i(x, y)];
     const auto = (a: Uint8Array, x: number, y: number) => { const n = at(a, x, y - 1), s = at(a, x, y + 1), e = at(a, x + 1, y), w = at(a, x - 1, y); return [w && e ? 1 : e ? 0 : w ? 2 : 3, n && s ? 1 : s ? 0 : n ? 2 : 3]; };
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-      const r = N(x * 3 + y * 91), swamp = x + N(x * 5 + y * 17) * 5 > 48 && y + N(x * 11 + y * 3) * 4 < 20, bx = swamp ? 11 : 0, by = swamp ? 19 : 12, put = (s: string, a: number, b: number) => g.drawImage(img[s], a * T, b * T, T, T, x * T, y * T, T, T);
+      const r = N(x * 3 + y * 91), swamp = x > 45 + Math.sin(y * 0.8) * 1.6 && y < 18 + Math.sin(x * 0.7) * 1.5, bx = swamp ? 11 : 0, by = swamp ? 19 : 12, put = (s: string, a: number, b: number) => g.drawImage(img[s], a * T, b * T, T, T, x * T, y * T, T, T);
       put('floor', bx + (r > 0.86 ? 1 + ((r * 1000) | 0) % 4 : 0), by);
       if (this.path[this.i(x, y)]) { const [a, b] = auto(this.path, x, y); put('floor', (swamp ? 11 : 0) + a, (swamp ? 14 : 7) + b); }
       if (this.water[this.i(x, y)]) { const [a, b] = auto(this.water, x, y); put('water', (swamp ? 13 : 0) + a, 6 + b); }
@@ -95,7 +95,7 @@ export class World {
     for (const e of this.ents) { const x = e.x * T, y = e.y * T; if (e.look === 'none' || !seen(x - 20, y - 40, 40, 60)) continue;
       if (e.look === 'page') { list.push([y, () => { const b = Math.round(Math.sin(t * 3) * 2); g.fillStyle = 'rgba(20,25,30,.28)'; g.fillRect(x - 4, y, 8, 2); g.fillStyle = '#5b3a2c'; g.fillRect(x - 6, y - 15 + b, 12, 14); g.fillStyle = '#fbeec3'; g.fillRect(x - 5, y - 14 + b, 10, 12); g.fillStyle = '#a9805b'; for (let i = 0; i < 4; i++) g.fillRect(x - 3, y - 12 + b + i * 3, 6 - (i % 2) * 2, 1); }]); continue; }
       const dx = this.x - x, dy = this.y - y, dir = Math.hypot(dx, dy) > 56 ? 0 : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : dy < 0 ? 1 : 0;
-      list.push([y, () => { this.sprite(e.look, x, y, dir, 0); if (!e.done) { const b = Math.round(Math.sin(t * 4 + e.x) * 1.5); g.fillStyle = '#2a1a14'; g.fillRect(x - 3, y - 30 + b, 6, 11); g.fillStyle = '#ffd36b'; g.fillRect(x - 2, y - 29 + b, 4, 5); g.fillRect(x - 2, y - 22 + b, 4, 2); } }]); }
+      list.push([y, () => { this.sprite(e.look, x, y, dir, 0); if (!e.done && !e.quiet) { const b = Math.round(Math.sin(t * 4 + e.x) * 1.5); g.fillStyle = '#2a1a14'; g.fillRect(x - 3, y - 30 + b, 6, 11); g.fillStyle = '#ffd36b'; g.fillRect(x - 2, y - 29 + b, 4, 5); g.fillRect(x - 2, y - 22 + b, 4, 2); } }]); }
     list.push([this.y, () => this.sprite('pip', this.x, this.y, this.dir, this.moving ? ((t * 8) | 0) % 4 : 0)]);
     list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]()); g.restore();
     // light and weather

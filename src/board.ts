@@ -10,7 +10,7 @@ export const LESSONS = [
   ['In one line, stones add up', 'If lightning must pass one stone and then another, it feels both. 3 ohms and 4 ohms in a row are 7 ohms.', 'Add every stone on the path plus 2 for the bell. Volts ÷ that total should match the amps the bell wants.'],
   ['Two paths are easier than one', 'Side by side, lightning shares the work, so two stones resist less than either alone. Combined = (a × b) ÷ (a + b).', '6 and 3 side by side act like 2. Two equal stones act like half of one.'],
 ];
-export function board(root: HTMLElement, o: BoardOpts): Promise<{ won: boolean; left: number }> {
+export function board(root: HTMLElement, o: BoardOpts): Promise<{ won: boolean; left: number; quit?: boolean }> {
   const p = makePuzzle(o.level, o.rng, o.locked), need = p.volts / p.amps; let fuses = o.fuses ?? 4, over = false;
   if (import.meta.env.DEV) Object.assign(window, { P: p });
   const les = LESSONS[Math.min(o.level, 3)];
@@ -35,13 +35,13 @@ export function board(root: HTMLElement, o: BoardOpts): Promise<{ won: boolean; 
   show();
   return new Promise(done => {
     const t0 = performance.now(); let timer = 0;
-    const end = (won: boolean) => { if (over) return; over = true; clearInterval(timer); setTimeout(() => { root.innerHTML = ''; done({ won, left: o.seconds ? Math.max(0, o.seconds - (performance.now() - t0) / 1000) : 0 }); }, won ? 1500 : 900); };
+    let pulled = ''; const end = (won: boolean, quit = false) => { if (over) return; over = true; clearInterval(timer); setTimeout(() => { root.innerHTML = ''; done({ won, quit, left: o.seconds ? Math.max(0, o.seconds - (performance.now() - t0) / 1000) : 0 }); }, won ? 1900 : quit ? 150 : 900); };
     if (o.seconds) timer = window.setInterval(() => { const left = o.seconds! - (performance.now() - t0) / 1000; (root.querySelector('.clock i') as HTMLElement).style.width = `${Math.max(0, left / o.seconds!) * 100}%`; o.onTime?.(left, o.seconds!); if (left <= 0) { read.textContent = 'Out of time.'; end(false); } }, 100);
-    (root.querySelector('.quiet') as HTMLElement).onclick = () => end(false);
+    (root.querySelector('.quiet') as HTMLElement).onclick = () => end(false, true);
     (root.querySelector('.pull') as HTMLElement).onclick = () => {
       if (over) return; const r = solve(p), sec = root.querySelector('.bench')!;
-      if (rings(p, r)) { sec.classList.add('won'); read.textContent = `It rings. ${p.volts} volts ÷ ${+need.toFixed(1)} ohms = ${p.amps} ${p.amps === 1 ? 'amp' : 'amps'}. You did that.`; snd.bell(o.level === 4 ? 98 : 196, 0.4); end(true); return; }
-      fuses--; snd.spark(); sec.classList.remove('jolt'); void (sec as HTMLElement).offsetWidth; sec.classList.add('jolt');
+      if (rings(p, r)) { btn.forEach((b, i) => b.classList.toggle('live', r.on.has(i))); sec.classList.add('won'); read.textContent = `It rings. ${p.volts} volts ÷ ${+need.toFixed(1)} ohms = ${p.amps} ${p.amps === 1 ? 'amp' : 'amps'}. You did that.`; snd.bell(o.level === 4 ? 98 : 196, 0.4); end(true); return; }
+      const now = p.cells.map(c => c.rot + ':' + c.r).join(); if (now === pulled) { read.textContent = 'Nothing has changed since the last pull. Turn a wire or swap a stone first.'; return; } pulled = now; fuses--; snd.spark(); sec.classList.remove('jolt'); void (sec as HTMLElement).offsetWidth; sec.classList.add('jolt');
       read.textContent = r.short ? 'Short circuit. The lightning found a way home without visiting the bell.' : r.amps < 0.01 ? 'Silence. The loop is still open somewhere.' : `The bell got ${r.amps.toFixed(1)} amps and wants ${p.amps}. ${r.amps < p.amps ? 'Too much stone.' : 'Too little stone.'}`;
       show(); if (fuses <= 0) { read.textContent += ' That was the last fuse.'; end(false); }
     };

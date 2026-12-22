@@ -9,7 +9,7 @@ export const rngFrom = (seed: number): Rng => () => {
 export type Kind = 'I' | 'L' | 'T' | 'S' | 'B' | 'V' | '.';
 export interface Cell { k: Kind; rot: number; sol: number; r: number; solR: number; fixed: boolean; path: boolean }
 export interface Puzzle { cols: number; rows: number; cells: Cell[]; volts: number; amps: number; level: number }
-export interface Result { amps: number; short: boolean; live: Set<number> }
+export interface Result { amps: number; short: boolean; live: Set<number>; on: Set<number> }
 
 const BASE: Record<Kind, number[]> = { I: [0, 2], S: [0, 2], B: [0, 2], V: [0, 2], L: [0, 1], T: [0, 1, 2], '.': [] };
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
@@ -34,8 +34,8 @@ export function solve(p: Puzzle): Result {
   });
   const v = p.cells.findIndex(c => c.k === 'V'), b = p.cells.findIndex(c => c.k === 'B');
   const plus = find(v * 4), minus = find(v * 4 + 2);
-  const live = new Set<number>();
-  if (plus === minus) return { amps: 0, short: true, live };
+  const live = new Set<number>(), on = new Set<number>();
+  if (plus === minus) return { amps: 0, short: true, live, on };
   const res: [number, number, number][] = [];
   p.cells.forEach((c, i) => {
     if (c.k !== 'S' && c.k !== 'B') return;
@@ -62,8 +62,8 @@ export function solve(p: Puzzle): Result {
   const volt = (x: number) => { const i = idx.get(x); return i === undefined ? pot(x) : m[i][unk.length] / m[i][i]; };
   const [ba, bz] = ports(p.cells[b]).map(d => find(b * 4 + d));
   const amps = seen.has(ba) && seen.has(bz) ? Math.abs(volt(ba) - volt(bz)) / BELL_R : 0;
-  p.cells.forEach((_, i) => { for (const d of has[i]) if (find(i * 4 + d) === plus) live.add(i); });
-  return { amps, short: false, live };
+  p.cells.forEach((_, i) => { for (const d of has[i]) { const n = find(i * 4 + d); if (n === plus) live.add(i); if (seen.has(n)) on.add(i); } });
+  return { amps, short: false, live, on };
 }
 export const rings = (p: Puzzle, r = solve(p)) => !r.short && Math.abs(r.amps - p.amps) < p.amps * 0.06;
 
