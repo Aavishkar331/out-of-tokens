@@ -14,12 +14,12 @@ Type what you want and press Enter. Use any words, in any language.
 
 - Each word costs 1 token. Words over 8 letters cost more.
 - The robot never fixes your sentence. If you leave something out, you find out what.
-- Every room has a par. Clear it, then try to say it in fewer.
+- You get one pool of tokens for the whole run. Run out and you start over.
 
 ## Modes
 
-- **Story:** ten handmade rooms.
-- **Daily:** the same three rooms for everyone, new each day, with a streak.
+- **Story:** ten handmade rooms, 60 tokens for all of them.
+- **Daily:** the same three rooms for everyone, new each day, with one shared pool and a streak.
 - **Endless:** 30 tokens, new rooms forever. Each room pays back a little.
 
 ## The twist
@@ -28,14 +28,14 @@ It is prompt golf. The skill you practise is the real one: before you press send
 
 ## How AI is used
 
-The AI is the control scheme. `api/plan.js` asks a language model to compile the player's sentence into a tiny program:
+The AI is the control scheme. `api/plan.js` gives a language model the room and a list of moves (walk, go, take, drop, give, throw, use, open, hit, jump, act, wait) and ways to move (run, crawl, jump), and it picks the moves from the player's sentence:
 
 ```
 "sneak past him, grab my laptop, no fire"
 -> give laptop to you | avoid fire | quiet
 ```
 
-It is told to act as a strict compiler: never help, never complete, never warn. The game shows what it understood, so a mistake is never a mystery.
+It understands slang, other languages and made-up shorthand like `~fire key->door notes->me`, but it is told to do only what was said: never help, never complete, never warn. The game never shows the moves it picked: you watch the robot and work out what you forgot to say.
 
 The AI never decides what happens. `src/sim.ts` runs the program with fixed rules, so the same plan always gives the same result. Temperature is 0 and answers are cached.
 
@@ -47,7 +47,7 @@ Story rooms are handmade. Daily and Endless rooms are built by `src/rooms.ts` fr
 
 ## Scoring
 
-The score is the tokens in your winning attempt. Three stars at or under par, two within 3 tokens of it, one after that.
+Story and Daily: your score is the tokens you have left at the end. Endless: each room has a par, and three stars at or under it, two within 3 tokens, one after that. Your score is how many rooms you clear.
 
 ## Run it
 
