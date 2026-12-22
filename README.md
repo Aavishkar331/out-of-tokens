@@ -47,7 +47,7 @@ Story rooms are handmade. Daily and Endless rooms are built by `src/rooms.ts` fr
 
 ## Scoring
 
-Story and Daily: your score is the tokens you have left at the end. Endless: each room has a par, and three stars at or under it, two within 3 tokens, one after that. Your score is how many rooms you clear.
+Story and Daily: your score is the tokens you used, fewer is better. Endless: each room has a par, and three stars at or under it, two within 3 tokens, one after that. Your score is how many rooms you clear.
 
 ## Run it
 
