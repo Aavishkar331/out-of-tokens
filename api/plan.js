@@ -56,20 +56,22 @@ export default async function handler(req, res) {
   const user = JSON.stringify({ message: text, data: { things, fire: !!fire, ...(river ? { river: true } : {}), holding: holding || null } });
   if (user.length > 5000) return res.status(400).json({ error: 'too big' });
   const done = o => res.status(200).json(o);
-  const system = river ? SYSTEM + RIVER : SYSTEM, until = Date.now() + 11000;
-  if (process.env.GROQ_API_KEY) for (const model of GROQ) {
+  const system = river ? SYSTEM + RIVER : SYSTEM, until = Date.now() + 12000;
+  const groq = async models => { if (process.env.GROQ_API_KEY) for (const model of models) {
     const left = until - Date.now(); if (left < 2000) break; if ((rest.get(model) || 0) > Date.now()) continue;
     try {
       const r = await post('https://api.groq.com/openai/v1/chat/completions', { model, temperature: 0, max_completion_tokens: 700, response_format: { type: 'json_object' }, ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, { authorization: `Bearer ${process.env.GROQ_API_KEY}` }, Math.min(left, 6000));
       if (!r.ok) { console.warn(model, r.status); if (r.status === 429) rest.set(model, Date.now() + Math.min(600, Number(r.headers?.get('retry-after')) || 20) * 1000); continue; }
       const plan = parse((await r.json()).choices[0].message.content); if (!Array.isArray(plan.steps)) continue;
-      return done({ plan, model });
+      return { plan, model };
     } catch (e) { console.warn(model, e.message); }
-  }
+  } return null; };
+  const good = await groq(GROQ.slice(0, 2)); if (good) return done(good);
   if (process.env.GEMINI_API_KEY) try {
     const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }, { 'x-goog-api-key': process.env.GEMINI_API_KEY }, 7000);
     if (r.ok) { const plan = parse((await r.json()).candidates[0].content.parts[0].text); if (Array.isArray(plan.steps)) return done({ plan, model }); }
   } catch (e) { console.warn('gemini', e.message); }
+  const small = await groq(GROQ.slice(2)); if (small) return done(small); // the smallest model goes last
   return res.status(503).json({ error: 'no model available' });
 }

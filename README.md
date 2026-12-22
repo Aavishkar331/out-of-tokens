@@ -58,8 +58,13 @@ npm run dev
 
 `npm run dev` uses the offline parser. For the AI, set `GROQ_API_KEY` (and optionally `GEMINI_API_KEY`) in Vercel, or run `vercel dev`.
 
+## Leaderboard
+
+`api/board.js` keeps the best score per player in Redis (Upstash, free plan) for Daily, Story and Endless. A player is a random id in the browser, plus the name they type. Without a database the game works and the board says it is asleep.
+
 ## Known limits
 
+- Leaderboard scores are checked for sane values, not replayed on the server, so a determined cheater could fake one.
 - Free AI tiers have daily caps. Past them you get the offline parser, which only knows simple English.
 - Scores and streaks are stored in your browser. There is no online leaderboard.
 
