@@ -18,7 +18,7 @@ Type what you want and press Enter. Use any words, in any language.
 
 ## Modes
 
-- **Story:** twelve handmade rooms, 50 tokens for all of them. There is one more, if you find it.
+- **Story:** seventeen handmade levels across five places (bedroom, playground, forest, river, exam day), 74 tokens for all of them. Add `?open` to the URL to unlock the whole map. There is one more, if you find it.
 - **Daily:** the same three rooms for everyone, new each day, with one shared pool and a streak.
 - **Endless:** 30 tokens, new rooms forever. Each room pays back a little.
 
@@ -28,7 +28,7 @@ It is prompt golf. The skill you practise is the real one: before you press send
 
 ## How AI is used
 
-The AI is the control scheme. `api/plan.js` gives a language model the room and a list of moves (walk, go, take, drop, give, throw, use, open, hit, jump, act, wait) and ways to move (run, crawl, jump), and it picks the moves from the player's sentence:
+The AI is the control scheme. `api/plan.js` gives a language model the room and a list of moves (walk, go, take, drop, give, throw, use, light, open, hit, jump, act, wait) and ways to move (run, crawl, jump), and it picks the moves from the player's sentence:
 
 ```
 "sneak past him, grab my laptop, no fire"

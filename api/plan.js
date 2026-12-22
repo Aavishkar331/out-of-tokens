@@ -12,6 +12,7 @@ MOVES
 {"do":"jump","dir":"left|right|up|down"}  one jump, two tiles; no "dir" means on the spot
 {"do":"act","name":"one or two English words"}  anything else a body can do: dance, spin, bow, sit, wave
 {"do":"use","what":id,"to":id}  use a tool on something; leave out "what" if the player named no tool
+{"do":"light","what":id}  set it on fire
 {"do":"open","what":id}  {"do":"hit","what":id}  {"do":"wait"}  {"do":"say"} speak out loud
 "avoid": things to keep away from. "quiet": true only if the message has a word for it (quiet, silent, shh, sneak, chup). "careful": true only if they say careful, safe or slow. "pace": how it moves for the whole message. Leave it at "walk" unless they say run or hurry (run), crawl, crouch, duck or bend (crawl), jump, hop or leap (jump). "Crouch, get x" is pace crawl, not an act.
 
