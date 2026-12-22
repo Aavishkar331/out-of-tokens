@@ -15,7 +15,7 @@ export function fresh(room: Room): State {
 const near = (ax: number, ay: number, b: Obj) => { const w = b.w ?? 1, h = b.h ?? 1; const dx = Math.max(b.x - ax, 0, ax - (b.x + w - 1)), dy = Math.max(b.y - ay, 0, ay - (b.y + h - 1)); return [dx, dy]; };
 export const covers = (o: Obj, x: number, y: number) => !o.gone && x >= o.x && x < o.x + (o.w ?? 1) && y >= o.y && y < o.y + (o.h ?? 1);
 export function run(s: State, p: Program): Ev[] {
-  const ev: Ev[] = [], room = s.room, get = (id?: string | null) => s.objs.find(o => o.id === id && !o.gone), avoid = new Set(p.avoid ?? []), careful = !!p.careful, pace = ['run', 'jump', 'crawl'].includes(p.pace ?? '') ? p.pace! : ''; if (pace === 'jump') avoid.delete('fire');
+  const ev: Ev[] = [], room = s.room, get = (id?: string | null) => s.objs.find(o => o.id === id && !o.gone), avoid = new Set(p.avoid ?? []), careful = !!p.careful; let pace = ['run', 'jump', 'crawl'].includes(p.pace ?? '') ? p.pace! : ''; if (pace === 'jump') avoid.delete('fire');
   if (careful) { avoid.add('fire'); s.objs.forEach(o => (o.asleep || o.guards) && avoid.add(o.id)); }
   const fail = (text: string, lesson: string) => { s.ended = 'fail'; ev.push({ t: 'end', win: false, text, lesson }); return false; };
   const say = (text: string) => { ev.push({ t: 'say', text }); return false; };
@@ -118,7 +118,7 @@ export function run(s: State, p: Program): Ev[] {
           ok = ferry(); if (ok && o && o.id !== 'boat') { const spot: Obj = { id: 'spot', name: 'bank', spr: '', x: room.objs.find(q => q.id === o.id)!.x, y: room.objs.find(q => q.id === o.id)!.y }; if (side(spot.x) !== side(s.x)) spot.x = 12 - spot.x; const r = path(spot, true); if (r) ok = follow(r); drop(); } break; }
         case 'jump': { const d = ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as Record<string, number[]>)[st.dir ?? '']; if (!d) { ok = stepTo(s.y * W + s.x, false, 'jump'); break; } const x = s.x + d[0] * 2, y = s.y + d[1] * 2; if (wall(s.x + d[0], s.y + d[1]) || block(x, y) || s.objs.some(q => q.needs && q.solid && covers(q, s.x + d[0], s.y + d[1]))) { ev.push({ t: 'bump' }); say('Bonk. There is nowhere to land.'); break; } ok = stepTo(y * W + x, false, 'jump'); break; }
         case 'throw': ok = o && to ? toss(o, to) : say(o ? 'Throw it where?' : 'Throw what?'); break;
-        case 'act': { const name = (st.name ?? '').toLowerCase().replace(/[^a-z ]/g, '').trim().slice(0, 18) || 'thing'; s.used += 1; ev.push({ t: 'act', name }); say(`I did the ${name}. It helped nobody.`); break; }
+        case 'act': { const name = (st.name ?? '').toLowerCase().replace(/[^a-z ]/g, '').trim().slice(0, 18) || 'thing'; s.used += 1; ev.push({ t: 'act', name }); if (/crouch|crawl|duck|kneel/.test(name)) { pace = 'crawl'; break; } say(`I did the ${name}. It helped nobody.`); break; }
         case 'take': ok = o ? take(o) : say('Take what?'); break;
         case 'give': ok = o && to ? give(o, to) : say(o ? 'Give it to whom?' : 'Give what?'); break;
         case 'use': ok = use(o, to); break;
