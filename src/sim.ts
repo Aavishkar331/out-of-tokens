@@ -114,7 +114,7 @@ export function run(s: State, p: Program): Ev[] {
     for (const id of whats) {
       const o = find(id); if (id && !o) { if (s.binned.includes(id)) continue; say(id === 'fire' ? 'There is no fire.' : 'I can\'t find that here.'); return tidy(); } let ok = true;
       switch (st.do) {
-        case 'go': ok = o ? o.id === 'fire' ? (ev.push({ t: 'burn' }), fail('It went to the fire. As instructed.', 'It does what you say.')) : go(o) && (i < Math.min(p.steps.length, 14) - 1 || !o.item || (say(`I am at the ${o.name}. You did not say what to do with it.`), true)) : say('Go where?'); break;
+        case 'go': case 'take': if (o?.id === 'boat') { boat = true; const r = path({ id: 'dock', name: 'boat', spr: '', x: o.x + (side(s.x) ? 1 : -1), y: o.y }, true); ok = !!r && follow(r); if (ok && i === p.steps.length - 1) say('I am at the boat. Now what?'); break; } if (st.do === 'take') { ok = o ? take(o) : say('Take what?'); break; } ok = o ? o.id === 'fire' ? (ev.push({ t: 'burn' }), fail('It went to the fire. As instructed.', 'It does what you say.')) : go(o) && (i < Math.min(p.steps.length, 14) - 1 || !o.item || (say(`I am at the ${o.name}. You did not say what to do with it.`), true)) : say('Go where?'); break;
         case 'walk': { const d = ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as Record<string, number[]>)[st.dir ?? '']; if (!d) { ok = say('Walk which way?'); break; } for (let k = 0; ok && k < (st.n ?? 1); k++) { const x = s.x + d[0], y = s.y + d[1]; if (block(x, y)) { ev.push({ t: 'bump' }); say('Bonk. Something is in the way.'); break; } if (shy(x, y)) { say('You told me to avoid that. So I stopped.'); break; } ok = stepTo(y * W + x); } break; }
         case 'cross': { if (o && o.id !== 'boat') { if (!o.item) { ok = say(`The ${o.name} does not fit in the boat.`); break; } if (s.hold !== o.id && side(o.x) !== side(s.x)) { ok = say(`I can't reach the ${o.name} from this side of the river.`); break; } if (!take(o)) { ok = false; break; } } else drop();
           ok = ferry(); if (ok && o && o.id !== 'boat') { const spot: Obj = { id: 'spot', name: 'bank', spr: '', x: room.objs.find(q => q.id === o.id)!.x, y: room.objs.find(q => q.id === o.id)!.y }; if (side(spot.x) !== side(s.x)) spot.x = 12 - spot.x; const r = path(spot, true); if (r) ok = follow(r); drop(); } break; }
@@ -123,7 +123,6 @@ export function run(s: State, p: Program): Ev[] {
         case 'jump': { const d = ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as Record<string, number[]>)[st.dir ?? '']; if (!d) { ok = stepTo(s.y * W + s.x, false, 'jump'); break; } const x = s.x + d[0] * 2, y = s.y + d[1] * 2; if (wall(s.x + d[0], s.y + d[1]) || block(x, y) || s.objs.some(q => q.needs && q.solid && covers(q, s.x + d[0], s.y + d[1]))) { ev.push({ t: 'bump' }); say('Bonk. There is nowhere to land.'); break; } ok = stepTo(y * W + x, false, 'jump'); break; }
         case 'throw': ok = o && to ? toss(o, to) : say(o ? 'Throw it where?' : 'Throw what?'); break;
         case 'act': { const name = (st.name ?? '').toLowerCase().replace(/[^a-z ]/g, '').trim().slice(0, 18) || 'thing'; s.used += 1; ev.push({ t: 'act', name }); if (/crouch|crawl|duck|kneel/.test(name)) { pace = 'crawl'; break; } say(`I did the ${name}. It helped nobody.`); break; }
-        case 'take': ok = o ? take(o) : say('Take what?'); break;
         case 'give': ok = o && to ? give(o, to) : say(o ? 'Give it to whom?' : 'Give what?'); break;
         case 'use': ok = use(o, to); break;
         case 'open': ok = o ? use(undefined, o) : say('Open what?'); break;
@@ -133,6 +132,7 @@ export function run(s: State, p: Program): Ev[] {
         case 'say': { const z = s.objs.find(a => !a.gone && a.asleep); if (z) { z.asleep = false; ev.push({ t: 'wake', id: z.id }); ok = fail(`It said that out loud. The ${z.name} woke up.`, 'Talking is not quiet.'); } else say('I said it. Nobody replied.'); break; }
         default: ok = say('I don\'t know how to do that.');
       }
+      if (st.do === 'cross' && !('across' in room.goal)) boat = true; // he has met the boat now
       if (!ok) return tidy();
     }
   }

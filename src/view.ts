@@ -21,9 +21,9 @@ export class View {
   still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(public cv: HTMLCanvasElement) {
     this.g = cv.getContext('2d')!; let last = performance.now(); const fit = () => { const b = cv.parentElement!.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2), k = Math.min(b.width / (W * T), b.height / (H * T)), z = k * d >= 3 ? Math.floor(k * d * 2) / 2 / d : k; cv.style.width = `${W * T * z}px`; cv.style.height = `${H * T * z}px`; cv.width = Math.round(W * T * z * d); cv.height = Math.round(H * T * z * d); this.sx = cv.width / (W * T); }; new ResizeObserver(fit).observe(cv.parentElement!); fit();
-    const loop = (n: number) => { this.t += Math.min(0.05, (n - last) / 1000); last = n; if (this.s) this.draw(); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+    const loop = (n: number) => { this.t += Math.min(0.05, (n - last) / 1000); last = n; if (this.s && this.on) this.draw(); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
   }
-  gen = 0;
+  gen = 0; on = true;
   set(s: State) { this.gen++; this.walking = false; this.shake = 0; this.s = s; this.rx = s.x; this.ry = s.y; this.dir = 0; this.look = ''; this.puffs = []; this.awake.clear(); this.fed.clear(); this.lit.clear(); this.hole = null; this.used = 0; this.hop = 0; this.low = false; this.air = null; this.labels = true; this.pos.clear(); s.objs.forEach(o => this.pos.set(o.id, [o.x, o.y])); this.held = s.hold; this.gone = new Set(s.objs.filter(o => o.gone).map(o => o.id)); this.fire = new Set(s.fire); this.bake(); }
   held: string | null = null; gone = new Set<string>(); fire = new Set<number>(); fed = new Set<string>(); lit = new Set<string>();
   bake() {

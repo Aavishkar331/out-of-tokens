@@ -1,5 +1,6 @@
 // Every sound is synthesised here, so there are no audio files to license or load.
 let ac: AudioContext | null = null, out: GainNode, verb: ConvolverNode;
+let hush = false; export const setHush = (h: boolean) => { hush = h; }; // the title demo plays without sound
 export let muted = localStorage.getItem('mute') === '1';
 export function wake() {
   if (ac) { void ac.resume(); return; }
@@ -11,13 +12,13 @@ export function wake() {
 }
 export function toggleMute() { muted = !muted; localStorage.setItem('mute', muted ? '1' : '0'); track.muted = muted; if (ac) out.gain.setTargetAtTime(muted ? 0 : 0.7, ac.currentTime, 0.05); return muted; }
 function tone(f: number, dur: number, vol: number, type: OscillatorType = 'sine', at = 0, wet = true, to = f) {
-  if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+  if (!ac || hush) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(out); if (wet) g.connect(verb); o.start(t); o.stop(t + dur);
 }
 function noise(dur: number, freq: number, vol: number, type: BiquadFilterType = 'bandpass', loop = false, at = 0) {
-  if (!ac) return; const n = ac.sampleRate * (loop ? 3 : Math.min(dur, 3)), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  if (!ac || hush) return; const n = ac.sampleRate * (loop ? 3 : Math.min(dur, 3)), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + at;
   s.buffer = b; s.loop = loop; f.type = type; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); if (!loop) g.gain.exponentialRampToValueAtTime(0.0001, t + dur);

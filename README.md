@@ -18,7 +18,7 @@ Type what you want and press Enter. Use any words, in any language.
 
 ## Modes
 
-- **Story:** seventeen handmade levels across five places (bedroom, playground, forest, river, exam day), 74 tokens for all of them. Add `?open` to the URL to unlock the whole map. There is one more, if you find it.
+- **Story:** seventeen handmade levels across five places (bedroom, playground, forest, river, exam day), 74 tokens for all of them. Finished areas can be replayed on their own. Add `?open` to the URL to jump to any level. There is one more, if you find it.
 - **Daily:** the same three rooms for everyone, new each day, with one shared pool and a streak.
 - **Endless:** 30 tokens, new rooms forever. Each room pays back a little.
 

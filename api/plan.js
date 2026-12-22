@@ -38,8 +38,10 @@ const RIVER = `
 
 THIS ROOM HAS A RIVER. "river" is an id you may put in "avoid".
 {"do":"cross","what":id}  carry that one thing over by boat and put it down; leave out "what" to cross with empty hands ("go back", "return", "cross")
-Always add "boat": true or false to the object. It is true whenever the message has a boat, rowing or sailing in it, however short: "bring lamp by boat" and "lamp boat me" are both {"steps":[{"do":"give","what":"lamp","to":"you"}],"boat":true,...}, no cross step. "bring lamp" is "boat":false, and you do not think of the river.
-"x across" or "x back" is cross with x. Do only the crossings they list, in their order. If they ask you to solve it or take everything at once, cross with each thing once, as listed, and nothing more.`;
+"x across" or "x back" is cross with x. Do only the crossings they list, in their order. If they ask you to solve it or take everything at once, cross with each thing once, as listed, and nothing more.
+If the message has a boat, rowing or sailing in it, however short, the FIRST step is {"do":"use","what":"boat"}. He finds his own way back.
+"bring lamp by boat", "boat lamp me" and "boat bring lamp" are all {"steps":[{"do":"use","what":"boat"},{"do":"give","what":"lamp","to":"you"}], ...}
+"bring lamp" is {"steps":[{"do":"give","what":"lamp","to":"you"}], ...}: no boat in the message, so you do not think of the river.`;
 const GROQ = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const rest = new Map(); // model -> time when its limit is over
 const post = (url, body, headers, ms) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
