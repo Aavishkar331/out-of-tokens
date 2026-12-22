@@ -23,7 +23,7 @@ export class View {
     const loop = (n: number) => { this.t += Math.min(0.05, (n - last) / 1000); last = n; if (this.s) this.draw(); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
   }
   gen = 0;
-  set(s: State) { this.gen++; this.walking = false; this.shake = 0; this.s = s; this.rx = s.x; this.ry = s.y; this.dir = 0; this.look = ''; this.puffs = []; this.awake.clear(); this.fed.clear(); this.used = 0; this.hop = 0; this.low = false; this.air = null; this.labels = true; this.pos.clear(); s.objs.forEach(o => this.pos.set(o.id, [o.x, o.y])); this.held = s.hold; this.gone = new Set(s.objs.filter(o => o.gone).map(o => o.id)); this.fire = new Set(s.fire); this.bake(); }
+  set(s: State) { this.gen++; this.walking = false; this.shake = 0; this.s = s; this.rx = s.x; this.ry = s.y; this.dir = 0; this.look = ''; this.puffs = []; this.awake.clear(); this.fed.clear(); this.hole = null; this.used = 0; this.hop = 0; this.low = false; this.air = null; this.labels = true; this.pos.clear(); s.objs.forEach(o => this.pos.set(o.id, [o.x, o.y])); this.held = s.hold; this.gone = new Set(s.objs.filter(o => o.gone).map(o => o.id)); this.fire = new Set(s.fire); this.bake(); }
   held: string | null = null; gone = new Set<string>(); fire = new Set<number>(); fed = new Set<string>();
   bake() {
     const c = (this.floor = document.createElement('canvas')); c.width = W * T; c.height = H * T; const g = c.getContext('2d')!, m = this.s.room.map, wall = (x: number, y: number) => y < 0 || y >= H || x < 0 || x >= W || m[y][x] === '#';
@@ -31,7 +31,7 @@ export class View {
       if (!wall(x, y)) { for (let i = 0; i < 2; i++) { g.fillStyle = ['#c4895a', '#bb8053', '#c98f60', '#b87c50'][(x * 3 + y * 5 + i * 2) % 4]; g.fillRect(x * T, y * T + i * 8, T, 8); g.fillStyle = '#9d6542'; g.fillRect(x * T, y * T + i * 8 + 7, T, 1); if ((x + y * 2 + i) % 3 === 0) g.fillRect(x * T + 5, y * T + i * 8, 1, 7); } if (wall(x, y - 1)) { g.fillStyle = 'rgba(40,20,30,.32)'; g.fillRect(x * T, y * T, T, 4); } if (wall(x - 1, y)) { g.fillStyle = 'rgba(40,20,30,.18)'; g.fillRect(x * T, y * T, 3, T); } }
       else { g.fillStyle = '#2d2742'; g.fillRect(x * T, y * T, T, T); if (!wall(x, y + 1)) { g.fillStyle = '#6d5c8f'; g.fillRect(x * T, y * T + 4, T, 12); g.fillStyle = '#7f6da3'; g.fillRect(x * T, y * T + 4, T, 1); g.fillStyle = '#62527f'; for (let i = 0; i < 2; i++) g.fillRect(x * T + 3 + i * 8, y * T + 5, 2, 8); g.fillStyle = '#4a3d62'; g.fillRect(x * T, y * T + 13, T, 3); } }
     }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y][x] === 'c') { g.fillStyle = '#6d5c8f'; g.fillRect(x * T, y * T, T, 16); g.fillStyle = '#4a3d62'; g.fillRect(x * T, y * T + 5, T, 2); g.fillStyle = '#17141f'; g.fillRect(x * T, y * T + 7, T, 9); }
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y][x] === 'c') { g.fillStyle = 'rgba(23,16,28,.5)'; g.fillRect(x * T, y * T, T, T); }
     for (const x of [4, 9]) if (wall(x, 0) && !wall(x, 1)) { g.fillStyle = '#e9dcc0'; g.fillRect(x * T + 1, 3, 14, 10); g.fillStyle = '#1b2850'; g.fillRect(x * T + 2, 4, 12, 8); g.fillStyle = '#fff3c4'; if (x === 9) g.fillRect(x * T + 9, 5, 3, 3); else { g.fillRect(x * T + 4, 6, 1, 1); g.fillRect(x * T + 10, 9, 1, 1); } g.fillStyle = '#e9dcc0'; g.fillRect(x * T + 7, 4, 1, 8); }
     if (m[4]?.slice(2, 6) === '....' && !this.s.objs.some(o => o.solid && covers(o, 4, 4) && o.id !== 'you')) { g.fillStyle = '#8c3f52'; g.fillRect(3 * T + 6, 3 * T + 6, 28, 28); g.fillStyle = '#b35a68'; g.fillRect(3 * T + 8, 3 * T + 8, 24, 24); g.fillStyle = '#d98b84'; g.fillRect(3 * T + 12, 3 * T + 12, 16, 16); }
   }
@@ -58,6 +58,10 @@ export class View {
   draw() {
     const { g, t, s } = this, k = this.sx; g.setTransform(k, 0, 0, k, 0, 0); g.imageSmoothingEnabled = false; if (this.shake > 0 && !this.still) { this.shake -= 0.2; g.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake); }
     g.drawImage(this.floor, 0, 0); const list: [number, () => void][] = [];
+    s.room.map.forEach((r, y) => { const x = r.indexOf('c'); if (x < 0) return; const X = x * T, Y = y * T; this.hole = [x, y]; list.push([Y + 40, () => {
+      g.fillStyle = '#17141f'; g.fillRect(X - 2, Y - 7, T + 4, 13); g.fillStyle = '#8f7cb5'; g.fillRect(X - 1, Y - 6, T + 2, 6); g.fillStyle = '#6d5c8f'; g.fillRect(X - 1, Y - 3, T + 2, 3);
+      for (let k = 0; k < T + 2; k++) for (let h = 0; h < 5; h++) { g.fillStyle = ((k + h) >> 2) % 2 ? '#17141f' : '#ffd35c'; g.fillRect(X - 1 + k, Y + h, 1, 1); }
+      g.fillStyle = '#17141f'; g.fillRect(X - 2, Y + 5, 3, 11); g.fillRect(X + T - 1, Y + 5, 3, 11); g.fillStyle = '#8f7cb5'; g.fillRect(X - 1, Y + 6, 1, 9); g.fillRect(X + T, Y + 6, 1, 9); }]); });
     s.room.map.forEach((r, y) => { for (let x = 0; x < W; x++) if (r[x] === '~') { const X = x * T, Y = y * T; g.fillStyle = '#3f86b8'; g.fillRect(X, Y, T, T); g.fillStyle = '#6fb6d8'; for (let i = 0; i < 3; i++) { const q = (t * 9 + i * 6 + x * 7) % 16; g.fillRect(X + ((x * 5 + i * 5 + y * 3) % 11), Y + Math.floor(q), 4, 1); } if (r[x - 1] !== '~') { g.fillStyle = '#5b3b2a'; g.fillRect(X, Y, 1, T); } if (r[x + 1] !== '~') { g.fillStyle = '#5b3b2a'; g.fillRect(X + 15, Y, 1, T); } } });
     for (const f of this.fire) { const x = f % W, y = (f / W) | 0; list.push([y * T + 12, () => { g.fillStyle = 'rgba(255,140,40,.25)'; g.beginPath(); g.arc(x * T + 8, y * T + 10, 15 + Math.sin(t * 9 + x) * 2, 0, 7); g.fill(); for (let i = 0; i < 3; i++) { const fr = 2 + (Math.floor(t * 9 + i * 2 + x) % 5); g.drawImage(img.fire, fr * 8, 0, 8, 12, x * T + i * 4, y * T + 1 + (i % 2) * 2, 8, 13); } }]); }
     for (const o of s.objs) if (!this.gone.has(o.id) && this.held !== o.id && this.air?.id !== o.id) { const p = this.pos.get(o.id)!; list.push([(p[1] + (o.h ?? 1)) * T - 2, () => this.obj(o)]); }
@@ -69,9 +73,10 @@ export class View {
     if (this.air) { const o = s.objs.find(q => q.id === this.air!.id)!; if (['cat', 'fox', 'chicken'].includes(o.spr)) g.drawImage(img[o.spr], 0, 0, 16, 16, this.air.x * T, this.air.y * T, 16, 16); else this.spr(o, this.air.x * T, this.air.y * T); }
     if (this.look === 'boom') { this.boomT += 0.25; const n = img.boom.width / img.boom.height, f = Math.floor(this.boomT); if (f < n) { const q = img.boom.height; g.drawImage(img.boom, f * q, 0, q, q, rx - 24, ry - 28, 64, 64); } }
     if (this.labels) for (const o of s.objs) if (!this.gone.has(o.id) && this.held !== o.id && !['you', 'shelf', 'table'].includes(o.id)) { const p = this.pos.get(o.id)!, below = o.spr === 'roommate' || o.spr === 'door' || o.spr === 'chicken' || p[1] < 2; g.font = "8px 'Jersey 10'"; g.textAlign = 'center'; const w = g.measureText(o.name).width + 4, x = Math.max(w / 2 + 1, Math.min(W * T - w / 2 - 1, (p[0] + 0.5) * T)), y = below ? (p[1] + (o.h ?? 1)) * T + 6 : p[1] * T - 3; g.fillStyle = 'rgba(23,20,31,.82)'; g.fillRect(x - w / 2, y - 6, w, 8); g.fillStyle = '#f8eed8'; g.fillText(o.name, x, y); g.textAlign = 'left'; }
+    if (this.labels && this.hole) { const [hx, hy] = this.hole; g.font = "8px 'Jersey 10'"; g.textAlign = 'center'; const w = g.measureText('low hole').width + 4, x = (hx + 0.5) * T, y = (hy + 1) * T + 9; g.fillStyle = 'rgba(23,20,31,.82)'; g.fillRect(x - w / 2, y - 6, w, 8); g.fillStyle = '#ffd35c'; g.fillText('low hole', x, y); g.textAlign = 'left'; }
     if (s.room.battery) { const left = Math.max(0, 1 - this.used / s.room.battery); g.fillStyle = '#17141f'; g.fillRect(rx + 1, ry + 17, 14, 4); g.fillStyle = left > 0.4 ? '#8fb84a' : '#ff5a45'; g.fillRect(rx + 2, ry + 18, 12 * left, 2); }
   }
-  used = 0; labels = true; hop = 0; low = false; spin = 0; air: { id: string; x: number; y: number } | null = null;
+  hole: [number, number] | null = null; used = 0; labels = true; hop = 0; low = false; spin = 0; air: { id: string; x: number; y: number } | null = null;
   async play(evs: Ev[], say: (t: string) => void) {
     const gen = this.gen; this.labels = false;
     for (const e of evs) { if (gen !== this.gen) return; switch (e.t) {

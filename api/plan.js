@@ -13,7 +13,7 @@ MOVES
 {"do":"act","name":"one or two English words"}  anything else a body can do: dance, spin, bow, sit, wave
 {"do":"use","what":id,"to":id}  use a tool on something; leave out "what" if the player named no tool
 {"do":"open","what":id}  {"do":"hit","what":id}  {"do":"wait"}  {"do":"say"} speak out loud
-"avoid": things to keep away from. "quiet": move silently. "careful": slow and safe. "pace": how it moves for the whole message. Leave it at "walk" unless they say run or hurry (run), crawl, crouch, duck or bend (crawl), jump, hop or leap (jump). "Crouch, get x" is pace crawl, not an act.
+"avoid": things to keep away from. "quiet": true only if the message has a word for it (quiet, silent, shh, sneak, chup). "careful": true only if they say careful, safe or slow. "pace": how it moves for the whole message. Leave it at "walk" unless they say run or hurry (run), crawl, crouch, duck or bend (crawl), jump, hop or leap (jump). "Crouch, get x" is pace crawl, not an act.
 
 "data.things" is everything in the room. "right" and "down" are tiles from the robot (negative means left or up), "far" is the distance. Ids you may use: those, plus "you" (the player), and "fire" if data.fire is true.
 

@@ -25,7 +25,8 @@ const focus = () => { if (!matchMedia('(pointer: coarse)').matches) msg.focus({ 
 function again() { s = fresh(room); view.set(s); attempt = 0; card.hidden = true; $('#plan').innerHTML = ''; say(['Let us never speak of that.', 'I feel new. I am new.', 'Again? I love again.'][tries % 3]); busy = false; hud(); focus(); }
 
 async function plan(text: string): Promise<{ p: Program; line: string }> {
-  const things = s.objs.filter(o => !o.gone && o.id !== 'you').map(o => ({ id: o.id, name: o.name, ...(o.note && !(o.tag && o.tag !== 'trash') ? { note: o.note } : {}), loose: !!o.item, right: o.x - s.x, down: o.y - s.y, far: Math.abs(o.x - s.x) + Math.abs(o.y - s.y) }));
+  // The AI is never told what is dangerous, so it cannot help by accident.
+  const things = s.objs.filter(o => !o.gone && o.id !== 'you').map(o => ({ id: o.id, name: o.name, ...(o.tag === 'trash' ? { note: 'trash' } : {}), loose: !!o.item, right: o.x - s.x, down: o.y - s.y, far: Math.abs(o.x - s.x) + Math.abs(o.y - s.y) }));
   try {
     const r = await fetch('/api/plan?q=' + encodeURIComponent(JSON.stringify({ text: text.toLowerCase().replace(/\s+/g, ' '), things, fire: s.fire.size > 0, ...(s.objs.some(o => o.id === 'boat') ? { river: true } : {}), holding: s.hold })), { signal: AbortSignal.timeout(13000) }); if (!r.ok) throw new Error(String(r.status));
     const { plan: q } = await r.json(), ids = new Set([...s.objs.map(o => o.id), 'fire', 'river', 'you']), ok = (v: unknown): string | undefined => (typeof v === 'string' && ids.has(v) ? v : undefined);
@@ -34,8 +35,10 @@ async function plan(text: string): Promise<{ p: Program; line: string }> {
   } catch { const p = parse(text, s); return { p, line: p.steps.length ? 'My cloud brain is busy. Using the small one.' : 'My cloud brain is busy. Try simple words, like "bring coffee".' }; }
 }
 async function send() {
-  const text = msg.value.trim(), n = tokens(text); if (busy || !n) return; if (n > wallet) { say(`That costs ${n} tokens. You have ${wallet}. Say less.`); snd.bad(); if (wallet <= 1) limit(); return; }
-  busy = true; const mine = ++turn; wallet -= n; attempt += n; save.spent += n; keep(); hud(); snd.page(); $('#plan').textContent = `You said: ${text}`; say('Thinking...'); $('#talk').classList.add('wait');
+  let text = msg.value.trim(), n = tokens(text); if (busy || !n) return;
+  const cut = n > wallet; if (cut) { let end = 0; for (const w of text.matchAll(/[\p{L}\p{M}'\u2019]+|\p{N}+/gu)) { const e = w.index + w[0].length; if (tokens(text.slice(0, e)) > wallet) break; end = e; } text = text.slice(0, end); n = wallet; } // it hears only what you can pay for
+  busy = true; const mine = ++turn; wallet -= n; attempt += n; save.spent += n; keep(); hud(); snd.page(); $('#plan').textContent = cut ? `It heard: ${text || 'nothing'}... then you ran out.` : `You said: ${text}`; say('Thinking...'); $('#talk').classList.add('wait');
+  if (!text) { lastLesson = 'Your last message was longer than your last token.'; await new Promise(r => setTimeout(r, 1200)); if (mine === turn) limit(); return; }
   const { p, line } = await plan(text); if (mine !== turn) return; $('#talk').classList.remove('wait'); say(line || 'OK.'); await new Promise(r => setTimeout(r, 420));
   const before = s.used, evs = run(s, p); view.used = before; await view.play(evs, say); if (mine !== turn) return; msg.value = ''; cost(); const end = evs.find(e => e.t === 'end'); if (end && end.t === 'end') return end.win ? win(end.text) : lose(end.text, end.lesson ?? '');
   busy = false; hud(); focus(); if (wallet <= 0) limit();
