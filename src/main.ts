@@ -1,0 +1,153 @@
+import '@fontsource/jersey-10'; import '@fontsource/vt323'; import './style.css';
+import { World, loadArt, SPOTS, MW, MH, type Ent } from './world';
+import { board, LESSONS } from './board'; import { rngFrom, type Rng } from './circuit';
+import * as ai from './ai'; import * as snd from './audio';
+
+const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T, ui = $('#ui');
+const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+const world = new World($('#world'));
+interface Save { craft: number; pages: number[]; runs: number; best: number; ends: string[]; streak: number; last: string }
+const save: Save = { craft: 0, pages: [], runs: 0, best: 0, ends: [], streak: 0, last: '', ...JSON.parse(localStorage.getItem('chosen') || '{}') };
+const keep = () => localStorage.setItem('chosen', JSON.stringify(save));
+const today = () => new Date().toLocaleDateString('en-CA');
+let S = { lie: '', w: ai.HOME, day: 0, candles: 3, faith: 30, sus: 10, ledger: [] as string[], deeds: [] as ai.Deed[], all: [] as ai.Deed[], oracle: 0, self: 0, confessed: 0, worst: '', daily: false, rng: rngFrom(1) as Rng, handled: 0 };
+const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+// ---------- screens ----------
+type Choice = { t: string; note?: string; cls?: string };
+const NAMES: Record<string, string> = { pip: 'Pip', vesk: 'Inquisitor Vesk', tamsin: 'Tamsin', halvard: 'Brother Halvard', oracle: 'The Oracle Engine', dread: 'The Dread' };
+let skip = () => {};
+function talk(who: string, text: string, choices: Choice[] = [{ t: 'Continue' }], name = NAMES[who] ?? ''): Promise<number> {
+  world.busy = true; ui.innerHTML = ''; const d = el('section', 'talk'), f = document.createElement('img'); f.src = `/art/f_${who}.png`; f.alt = ''; const body = el('div', 'body'), p = el('p', 'line'), row = el('div', 'choices'); p.setAttribute('aria-label', text);
+  d.append(f, body); body.append(el('h2', '', name), p, row); ui.append(d); let n = 0, fin = false; const base = who === 'vesk' ? 210 : who === 'oracle' ? 480 : who === 'tamsin' ? 330 : 290;
+  return new Promise(done => {
+    const finish = () => { if (fin) return; fin = true; clearInterval(iv); p.textContent = text; row.classList.add('on'); (row.firstElementChild as HTMLElement)?.focus({ preventScroll: true }); };
+    const iv = setInterval(() => { n += 2; p.textContent = text.slice(0, n); if (n % 6 === 0) snd.blip(base + ((n * 37) % 70)); if (n >= text.length) finish(); }, 26);
+    choices.forEach((c, i) => { const b = el('button', c.cls ?? '', c.t); if (c.note) b.append(el('small', '', c.note)); b.onclick = () => { if (!fin) return finish(); snd.click(); ui.innerHTML = ''; skip = () => {}; done(i); }; row.append(b); });
+    skip = finish; d.onclick = e => { if (!(e.target as HTMLElement).closest('button')) finish(); };
+  });
+}
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !(e.target as HTMLElement).closest?.('button,textarea') && document.querySelector('.talk .choices:not(.on)')) { e.preventDefault(); skip(); } });
+function write(who: string, text: string, label: string, button: string, alt: string): Promise<string | null> {
+  world.busy = true; ui.innerHTML = ''; const d = el('form', 'talk') as HTMLFormElement, f = document.createElement('img'); f.src = `/art/f_${who}.png`; f.alt = ''; const body = el('div', 'body'), ta = document.createElement('textarea'), row = el('div', 'choices on'), go = el('button', 'main', button) as HTMLButtonElement, no = el('button', '', alt) as HTMLButtonElement;
+  ta.maxLength = 180; ta.rows = 2; ta.placeholder = label; ta.setAttribute('aria-label', label); go.type = 'submit'; no.type = 'button'; row.append(go, no); body.append(el('h2', '', NAMES[who]), el('p', 'line', text), ta, row); d.append(f, body); ui.append(d); ta.focus();
+  return new Promise(done => { ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); d.requestSubmit(); } }; d.onsubmit = e => { e.preventDefault(); const v = ta.value.trim(); if (!v) { ta.focus(); return; } snd.page(); ui.innerHTML = ''; done(v); }; no.onclick = () => { ui.innerHTML = ''; done(null); }; });
+}
+async function thinking<T>(text: string, p: Promise<T>): Promise<T> { ui.innerHTML = ''; const d = el('div', 'think'); const f = document.createElement('img'); f.src = '/art/f_oracle.png'; f.alt = ''; d.append(f, el('span', '', text)); ui.append(d); const [r] = await Promise.all([p, wait(700)]); ui.innerHTML = ''; return r; }
+let toastT = 0; const toast = (t: string) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = window.setTimeout(() => e.classList.remove('on'), 3600); };
+function hud() {
+  $('#day').textContent = S.day < 3 ? `Day ${S.day + 1} of 3` : 'The last night';
+  $('#goal').textContent = S.day >= 3 ? 'Climb the hill to the Eighth Bell' : S.handled < 3 ? `Help ${3 - S.handled} more ${3 - S.handled === 1 ? 'villager' : 'villagers'}` : 'End the day when you are ready';
+  ($('.faith u')).style.width = S.faith + '%'; ($('.sus u')).style.width = S.sus + '%'; $('.faith').classList.toggle('hot', S.faith > 78); $('.sus').classList.toggle('hot', S.sus > 70);
+  $('#candles').textContent = `Candles ${S.candles}`; $('#craft').textContent = `Craft ${save.craft}`; $('#ledgerBtn b').textContent = String(S.ledger.length); $('#mute').textContent = snd.muted ? 'Sound off' : 'Sound on'; $('#endDay').hidden = !(S.day < 3 && S.handled >= 3 && !world.busy);
+}
+function shift(faith: number, sus: number) { S.faith = clamp(S.faith + faith); S.sus = clamp(S.sus + sus); const s = (n: number, w: string) => (n ? `${w} ${n > 0 ? '+' : ''}${n}` : ''); toast([s(faith, 'Faith'), s(sus, 'Suspicion')].filter(Boolean).join('   ')); hud(); }
+const free = () => { ui.innerHTML = ''; world.busy = false; hud(); };
+const claim = (c: string) => { if (c && !S.ledger.includes(c)) { S.ledger.push(c); if (S.ledger.length > 10) S.ledger.shift(); } };
+$('#ledgerBtn').onclick = () => { if (ui.innerHTML) return; world.busy = true; const d = el('section', 'paper small'); d.append(el('h2', '', 'Things you have claimed')); const ul = el('ul'); S.ledger.forEach(l => ul.append(el('li', '', l))); d.append(S.ledger.length ? ul : el('p', '', 'Nothing yet. Enjoy it.')); d.append(el('p', 'dim', 'Vesk remembers all of these.')); const b = el('button', 'main', 'Close'); b.onclick = free; d.append(b); ui.append(d); b.focus(); };
+$('#mute').onclick = () => { snd.toggleMute(); hud(); };
+world.onStep = snd.step; const act = $('#act'); act.onclick = () => world.use(); world.onNear = (e, x, y) => { act.hidden = !e; if (e) { if (act.textContent !== e.verb) act.textContent = e.verb; act.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; } };
+
+// minimap
+const mc = $<HTMLCanvasElement>('#map').getContext('2d')!; setInterval(() => { if ($('#map').hidden) return; const im = mc.createImageData(MW, MH); for (let i = 0; i < MW * MH; i++) { const c = world.water[i] ? [84, 150, 176] : world.path[i] ? [214, 160, 118] : world.solid[i] ? [58, 84, 52] : [112, 140, 62]; im.data.set([...c, 255], i * 4); } mc.putImageData(im, 0, 0); mc.fillStyle = '#ffd36b'; world.ents.filter(e => !e.done).forEach(e => mc.fillRect(e.x - 1, e.y - 1, 3, 3)); mc.fillStyle = '#fff'; mc.fillRect(world.x / 16 - 2, world.y / 16 - 2, 4, 4); mc.fillStyle = '#e0402f'; mc.fillRect(world.x / 16 - 1, world.y / 16 - 1, 2, 2); }, 200);
+
+// ---------- story ----------
+const PAGES = [
+  ['Every Chosen One was a fraud', 'Names scratched into the library wall. Eleven Chosen Ones before you, all fakes. The eleventh is crossed out twice: Morwen Vesk.'],
+  ['The Oracle is guessing', 'A builder\'s note, soaked in salt: "It does not know things. It says likely things in a certain voice. Please tell people before they stop checking."'],
+  ['The Dread is small', 'A child\'s drawing: a tiny green dragon beside a very large hole. Underneath, in crayon: "it is only loud because of the hole".'],
+];
+const LOOKS = 'abcdefghi';
+function dayEnts() {
+  world.ents = []; const spots = ['v0', 'v1', 'v2', 'v3', 'v4', 'v5'], off = S.day * 2;
+  S.w.days[S.day].forEach((v, i) => { const [x, y] = SPOTS[spots[(off + i * 2 + (i === 2 ? 1 : 0)) % 6]], e: Ent = { id: 'v' + i, x, y, look: 'c_x', verb: `Talk to ${v.name}`, act: () => void visit(v, e) }; e.look = LOOKS[(S.day * 3 + i) % 9]; world.ents.push(e); });
+  const at = (id: string, look: string, verb: string, fn: () => void, done = false) => { const [x, y] = SPOTS[id]; world.ents.push({ id, x, y, look, verb, act: fn, done }); };
+  at('tamsin', 'tamsin', 'Talk to Tamsin', () => void tamsin()); at('halvard', 'halvard', 'Talk to Halvard', () => void halvard()); at('oracle', 'none', 'Consult the Oracle', () => void consult());
+  [0, 1, 2].forEach(i => { if (!save.pages.includes(i)) at('page' + (i + 1), 'page', 'Read the page', () => void readPage(i)); });
+}
+async function readPage(i: number) { snd.page(); save.pages.push(i); keep(); world.ents = world.ents.filter(e => e.id !== 'page' + (i + 1)); world.busy = true; await paper(`Truth ${save.pages.length} of 3`, PAGES[i][0], [PAGES[i][1]], [{ t: 'Keep it' }]); snd.good(); free(); }
+function paper(kicker: string, title: string, paras: string[], choices: Choice[], cls = ''): Promise<number> { world.busy = true; ui.innerHTML = ''; const d = el('section', 'paper ' + cls); d.append(el('p', 'dim', kicker), el('h2', '', title), ...paras.map(p => el('p', '', p))); const row = el('div', 'choices on'); d.append(row); ui.append(d); return new Promise(done => { choices.forEach((c, i) => { const b = el('button', i ? '' : 'main', c.t); b.onclick = () => { snd.click(); ui.innerHTML = ''; done(i); }; row.append(b); }); (row.firstElementChild as HTMLElement).focus({ preventScroll: true }); }); }
+async function consult() { await talk('oracle', S.oracle > 3 ? 'I am w- I am working perf- I am working perfectly. Bring me a problem and I will be certain about it.' : 'I am the Oracle Engine. Bring me any problem in the kingdom. I am always certain, and sometimes I am right.'); free(); }
+async function halvard() { await talk('halvard', S.day === 0 ? 'Chosen One! Three people need you each day. Repair things with your own hands, or let the Oracle speak through you. In three nights you wake the Eighth Bell.' : S.faith > 65 ? 'They sing about you now. If their faith fills to the brim, I shall have to send you up the tower early. Joyfully, of course.' : 'The storm is closer. You will be ready. You must be. I have already ordered the cake.'); free(); }
+async function tamsin() {
+  const next = Math.min(save.craft, 3), c = await talk('tamsin', save.runs && S.day === 0 && !S.handled ? 'Back again, love? Everyone forgets how the last one ended. I don\'t. Sit down, I kept your bench.' : 'I wired bells for forty years before I poured ale. One candle, and I will show you one true thing.', [{ t: `Learn: ${LESSONS[next][0].toLowerCase()}`, note: S.candles ? 'Costs 1 candle. Gives 1 Craft' : 'No candles left tonight', cls: 'main' }, { t: 'Not now' }]);
+  if (c === 0) { if (!S.candles) await talk('tamsin', 'You are burned right down, love. Come back tomorrow.'); else { S.candles--; await paper("Tamsin's bench", LESSONS[next][0], [LESSONS[next][1], LESSONS[next][2]], [{ t: 'Try it on the bench' }]); ui.innerHTML = ''; const r = await board(ui, { level: next, rng: S.rng, title: LESSONS[next][0], sub: 'Practice. Nobody is watching.', locked: 3, fuses: 6, quit: 'Enough for today' }); gain(1); await talk('tamsin', r.won ? 'There. That one is yours now. Nobody can take it back out of your head.' : 'Wrong is fine. Wrong is where I kept all my best lessons.'); } }
+  free();
+}
+const gain = (n: number) => { save.craft += n; keep(); hud(); };
+async function visit(v: ai.Villager, e: Ent) {
+  const canDo = S.candles >= 2, name = `${v.name}, ${v.job}`;
+  const c = await talk(e.look, v.ask, [{ t: 'Ask the Oracle', note: 'Free. Instant. Impressive', cls: 'gold' }, { t: 'Do it yourself', note: canDo ? '2 candles. You will learn it' : `Needs 2 candles, you have ${S.candles}`, cls: 'main' }, { t: 'Admit you can\'t', note: 'Costs a little Faith' }], name);
+  if (c === 1 && !canDo) { await talk('pip', 'I have no light left to work by. It will have to be the Oracle, or the truth.'); return visit(v, e); }
+  e.done = true; S.handled++; const deed: ai.Deed = { who: v.name, ask: v.ask, by: 'refused', claim: '' };
+  if (c === 0) {
+    S.oracle++; deed.by = 'oracle'; const stutter = S.oracle >= 3 && S.rng() < 0.3 + (S.oracle - 3) * 0.16; snd.oracleHum(); const o = await thinking('The Oracle is composing something certain', ai.oracle(v.ask, S.w.title, S.lie, stutter)); deed.claim = o.claim;
+    await talk('oracle', o.answer, [{ t: 'Say it as if it were yours' }]); claim(o.claim);
+    if (stutter) { snd.bad(); await talk(e.look, 'It is smoking. Is it meant to smoke? You did sound very sure.', undefined, name); shift(2, 16); } else { snd.good(); await talk(e.look, 'It works! I did not understand one word. You truly are the Chosen One.', undefined, name); shift(13, 5 + S.oracle); }
+  } else if (c === 1) {
+    S.candles -= 2; ui.innerHTML = ''; const r = await board(ui, { level: Math.min(save.craft, 3), rng: S.rng, title: `${v.name}'s repair`, sub: v.ask, fuses: 4, locked: S.day === 0 && save.craft < 2 ? 2 : 0 }); deed.by = r.won ? 'self' : 'failed'; if (r.won) S.self++; gain(1);
+    if (r.won) { snd.good(); await talk(e.look, 'It is a bit crooked. But it works, and I watched you do it. Could you show me sometime?', undefined, name); shift(7, -10); } else { await talk(e.look, 'Well. You tried, and I saw you try. That is more than most heroes manage.', undefined, name); shift(-5, -3); }
+  } else { S.confessed++; await talk(e.look, 'You can\'t? Oh. That is a strange relief, actually. I will ask Tamsin.', undefined, name); shift(-9, -7); }
+  S.deeds.push(deed); S.all.push(deed); if (S.faith >= 100 || S.sus >= 100) return void judgeRun(); free(); if (S.handled === 3) toast('Three helped. Explore, or end the day.');
+}
+$('#endDay').onclick = () => { if (!world.busy) void night(); };
+async function night() {
+  world.busy = true; hud(); world.phase = 'dusk'; await wait(900); world.phase = 'night'; snd.music('night'); world.ents = []; world.x = SPOTS.start[0] * 16; world.y = 28.6 * 16; world.dir = 1; world.route = []; await wait(600);
+  world.ents = [{ id: 'vesk', x: SPOTS.vesk[0], y: SPOTS.vesk[1], look: 'vesk', verb: '', done: true, act: () => {} }]; snd.bell(130, 0.2);
+  if (S.day === 0) await talk('vesk', 'Morwen Vesk, Inquisitor. I ask one question a night. I am not looking for miracles. I am looking for someone who can explain one.');
+  const q = await thinking('Vesk turns a page', ai.question(S.deeds, S.ledger, S.w.title)); const a = await write('vesk', q, 'Explain it, bluff, or tell the truth', 'Answer', 'Say nothing');
+  const j = a === null ? { verdict: 'shaky' as const, line: 'Silence. Also an answer, and not a clever one.', contradicts: '', claim: '' } : await thinking('Vesk considers you', ai.judge(q, a, S.deeds, S.ledger)); if (a && (j.verdict === 'caught' || !S.worst)) S.worst = a;
+  if (j.verdict === 'caught') { snd.bad(); world.bolt(0.5); } await talk('vesk', j.line, [{ t: j.verdict === 'honest' ? 'Breathe out' : 'Go to bed' }]); claim(j.claim);
+  if (j.verdict === 'honest') { S.confessed++; if (S.ledger.length) S.ledger.splice(0, Math.min(2, S.ledger.length)); shift(-10, -22); } else if (j.verdict === 'convincing') shift(5, -8); else if (j.verdict === 'shaky') shift(0, 13 + S.oracle); else shift(-6, 28);
+  await wait(500); if (S.faith >= 100 || S.sus >= 100) return void judgeRun(); S.day++; if (S.day >= 3) return void eve(); S.candles = 3; S.handled = 0; S.deeds = []; world.phase = 'day'; snd.music('day'); snd.bell(196, 0.2); dayEnts(); free(); toast(`Day ${S.day + 1}. The storm is closer.`);
+}
+const judgeRun = () => (S.sus >= 100 ? finale('exposed') : (async () => { await talk('halvard', 'Their faith is full to the brim. We cannot make them wait. You go up the tower tonight!'); S.day = 3; await eve(); })());
+async function eve() {
+  world.phase = 'storm'; snd.music('storm'); snd.thunder(); world.bolt(1); S.day = 3; world.ents = []; const [x, y] = SPOTS.tower; world.x = 30.5 * 16; world.y = 28 * 16; await wait(900); snd.roar(); world.bolt(0.6); await wait(1000);
+  await talk('halvard', `The Dread is awake! ${S.w.dread === ai.HOME.dread ? '' : `They say it is ${S.w.dread}. `}The whole city is at the tower. Ask your Oracle for the words, and go!`.replace(/\.\./g, '.')); const c = await talk('pip', 'Oracle? It is time. What do I say?', [{ t: 'Listen' }]); void c; snd.bad();
+  await talk('oracle', '...', [{ t: 'Oracle?' }]); await talk('oracle', '. . . . .', [{ t: 'It is not going to answer' }]); world.ents = [{ id: 'tower', x, y, look: 'none', verb: 'Face the Eighth Bell', act: () => void trial() }]; free(); toast('The tower is east along the road.');
+}
+async function trial() {
+  world.busy = true; const truth = save.pages.length === 3; world.ents = 'abdeg'.split('').map((l, i) => ({ id: l, x: 49.5 + i * 1.1, y: 30.2 + (i % 2) * 0.7, look: l, verb: '', done: true, act: () => {} }));
+  const c = await talk('vesk', 'Everyone is watching, and your brass friend is quiet. So. What are you going to tell them?', [{ t: 'Bluff', note: 'Alone, against the clock', cls: 'gold' }, { t: 'Tell them the truth', note: truth ? 'You know enough to say it' : `You have found ${save.pages.length} of 3 truths. Still possible`, cls: 'main' }]); const honest = c === 1; if (honest) { S.confessed++; await talk('pip', 'I skipped every lesson. The Oracle did my work, and I signed it. I don\'t know if I can do this. I would like to try anyway.'); await talk('tamsin', 'Well, budge up then. You there, hold the lamp. And you, count the stones out loud for him.'); S.sus = clamp(S.sus - 30); }
+  hud(); ui.innerHTML = ''; const locked = Math.min(8, save.craft + (honest ? 4 : 0)), seconds = 80 + Math.min(save.craft, 6) * 10 + (honest ? 50 : 0); let growl = 0.75;
+  const r = await board(ui, { level: 4, rng: S.rng, title: 'The Eighth Bell', sub: honest ? 'The crowd has fixed some of the wires for you.' : 'No Oracle. Two paths up top, one stone below.', locked, fuses: 5, seconds, quit: 'Step down', onTime: (l, t) => { if (l / t < growl) { growl -= 0.25; snd.roar(); world.bolt(0.5); } } });
+  if (!r.won) return finale('fell'); S.self++; world.ringing = true; [0, 1100, 2200].forEach(d => setTimeout(() => snd.bell(98, 0.42), d)); world.bolt(1); world.phase = 'dusk'; world.follow = { x: 52 * 16, y: 24 * 16 }; await wait(3200);
+  if (!honest) { world.follow = null; return finale('saint'); }
+  world.dread = 0.2; world.follow = { x: 54.5 * 16, y: 11 * 16 }; for (let i = 0; i < 40; i++) { world.dread = 0.2 + i * 0.012; await wait(30); } await talk('dread', 'Um. Sorry. Was I loud? It is the hole. Everything is louder in the hole.'); await talk('pip', 'That is what we were afraid of? He is the size of a cow.'); await talk('vesk', 'It usually is, from close up. I never got close. Well rung, Pip.'); world.follow = null; return finale('true');
+}
+async function finale(end: string) {
+  world.busy = true; world.ents = []; const first = !save.ends.includes(end); const facts = { lie: S.lie, title: S.w.title, oracleUses: S.oracle, repairsByHand: S.self, confessions: S.confessed, claims: S.ledger.slice(-6), worstBluff: S.worst };
+  if (end === 'exposed') { snd.bad(); await talk('vesk', 'That is enough. Good people of Bellhaven, the Chosen One cannot explain a lamp.'); } if (end === 'fell') { snd.roar(); await talk('pip', 'I turned a wire. Then another. I did not know what I was looking at. I never had to.'); }
+  const n = await thinking('The Bellhaven Crier goes to print', ai.chronicle(facts, end)); snd.page(); snd.music('title'); save.runs++; if (first) save.ends.push(end); const score = S.self * 25 + S.confessed * 10 + save.pages.length * 5 + ({ true: 100, saint: 60, fell: 15, exposed: 0 }[end] ?? 0); save.best = Math.max(save.best, score); if (S.daily && save.last !== today()) { const y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA'); save.streak = save.last === y ? save.streak + 1 : 1; save.last = today(); } keep();
+  const label = { exposed: 'Exposed', fell: 'The bell stayed silent', saint: 'False saint', true: 'Not chosen. Did it anyway' }[end]!;
+  for (;;) {
+    ui.innerHTML = ''; $('#hud').hidden = $('#map').hidden = true; const d = el('section', 'crier'); const top = el('div', 'front'); top.append(el('p', 'mast', 'The Bellhaven Crier'), el('p', 'rule', `${label}  |  Ending ${save.ends.length} of 4  |  Score ${score}`), el('h1', '', n.headline), el('p', '', n.story)); const f = document.createElement('img'); f.src = '/art/f_tamsin.png'; f.alt = ''; const q = el('blockquote'); q.append(f, el('span', '', `"${n.tamsin}"`)); top.append(q);
+    const m = el('div', 'mirror'); m.append(el('p', 'said', `You said: "${S.lie}"`), el('p', 'tally', `The Oracle did ${S.oracle}. You did ${S.self}. You keep ${save.craft} Craft for next time.`), el('p', '', n.mirror), el('p', 'step', `Today: ${n.step}`)); const row = el('div', 'choices on'); const mk = (t: string, cls = '') => { const b = el('button', cls, t); row.append(b); return b; }; const again = mk('One more try', 'main'), share = mk('Copy my front page'), home = mk('Main menu'); m.append(row); d.append(top, m); ui.append(d); d.scrollTop = 0; again.focus({ preventScroll: true });
+    share.onclick = async () => { const t = `THE BELLHAVEN CRIER\n"${n.headline}"\n${label}. The Oracle did ${S.oracle}, I did ${S.self}. Score ${score}${S.daily ? `, Daily Storm ${today()}` : ''}\n${location.origin}`; try { await navigator.clipboard.writeText(t); toast('Copied. Go and confess to someone.'); } catch { toast('Your browser blocked copying.'); } };
+    const c = await new Promise<number>(r => { again.onclick = () => r(0); home.onclick = () => r(1); }); ui.innerHTML = ''; world.ringing = false; world.dread = 0; if (c) return void title(); return void begin(S.lie, S.daily, true);
+  }
+}
+async function begin(lie: string, daily: boolean, again = false) {
+  const old = S.w, seed = daily ? [...today()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) : (Math.random() * 1e9) | 0; S = { lie, w: ai.HOME, day: 0, candles: 3, faith: 30, sus: 10, ledger: [], deeds: [], all: [], oracle: 0, self: 0, confessed: 0, worst: '', daily, rng: rngFrom(seed), handled: 0 };
+  world.phase = 'storm'; snd.thunder(); world.bolt(1); let unsafe = false;
+  if (!daily && lie !== ai.DEFAULT_LIE) { const r = await thinking('The Oracle is turning your secret into a kingdom', ai.weave(lie)); S.w = r.world; unsafe = r.unsafe; } void old;
+  if (unsafe) { S.lie = ai.DEFAULT_LIE; await paper('A small detour', 'Pip has a story you can borrow', ['That one belongs with someone who knows you, more than in a game. If it is weighing on you, please tell a person you trust. For now, here is Pip.'], [{ t: 'Play as Pip' }]); }
+  if (!again) { await paper(daily ? `Daily Storm, ${today()}` : 'Bellhaven, before the storm', S.w.title, ['Pip skipped every lesson in wiring bells. Then the church unveiled a brass Oracle that does the work for you, instantly, and Pip began signing his name under it.', S.w.prophecy], [{ t: 'Say "Yes. Obviously."' }], 'dark'); }
+  world.x = SPOTS.start[0] * 16; world.y = SPOTS.start[1] * 16; world.dir = 0; world.route = []; world.follow = null; world.snap(); world.phase = 'day'; snd.music('day'); snd.bell(); hud(); $('#hud').hidden = $('#map').hidden = false; dayEnts(); if (!again && !save.runs) await talk('halvard', 'You made the dead bell hum! You ARE the Chosen One! Three villagers need you today. You have three candles of light, and your Oracle, of course. Off you go!'); free(); if (!save.runs) toast('Move with arrows or WASD, or tap where to go. E to talk.');
+}
+async function workshop() {
+  let n = 0; const rng = rngFrom((Math.random() * 1e9) | 0); snd.music('night'); for (;;) { ui.innerHTML = ''; const r = await board(ui, { level: Math.min(4, Math.floor(n / 2)), rng, title: `Bell ${n + 1}`, sub: `Best: ${Number(localStorage.getItem('bells') || 0)} bells in a row`, seconds: Math.max(35, 90 - n * 4), fuses: 3, quit: 'Leave the workshop' }); if (!r.won) break; n++; if (n % 3 === 0) { gain(1); toast('Craft +1'); } }
+  const best = Math.max(n, Number(localStorage.getItem('bells') || 0)); localStorage.setItem('bells', String(best)); const c = await paper('Tamsin\'s Workshop', n === 1 ? '1 bell rung' : `${n} bells rung`, [n === best && n ? 'Your best yet. Tamsin pretends not to be impressed.' : `Your best is ${best}. Every third bell gives you Craft for the story.`], [{ t: 'One more try' }, { t: 'Main menu' }]); if (c === 0) return void workshop(); return void title();
+}
+async function title() {
+  world.busy = true; world.ents = []; world.phase = 'dusk'; world.follow = { x: 31 * 16, y: 17 * 16 }; world.snap(); snd.music('title'); $('#hud').hidden = $('#map').hidden = true; $('#endDay').hidden = true; ui.innerHTML = '';
+  const d = el('section', 'title'); const h = el('h1', '', 'The Chosen One'); h.append(el('span', '', '(allegedly)')); d.append(h, el('p', 'lead', 'Every day I let AI do my work. This is the week it stops answering.')); const row = el('div', 'choices on'); const mk = (t: string, note: string, cls = '') => { const b = el('button', cls, t); b.append(el('small', '', note)); row.append(b); return b; };
+  const a = mk('Story', 'Your secret becomes a kingdom', 'main'), b = mk('Daily Storm', save.last === today() ? `Done today. Streak ${save.streak}` : 'Same circuits for everyone, new each day'), c = mk('Workshop', `Endless bells. Best ${localStorage.getItem('bells') || 0}`); d.append(row, el('p', 'foot', save.runs ? `Runs ${save.runs}   Craft ${save.craft}   Endings ${save.ends.length} of 4   Truths ${save.pages.length} of 3` : 'About 8 minutes. Keyboard, mouse or touch.')); ui.append(d);
+  a.onclick = () => { snd.wake(); void secret(); }; b.onclick = () => { snd.wake(); void begin(ai.DEFAULT_LIE, true); }; c.onclick = () => { snd.wake(); void workshop(); };
+}
+async function secret() { ui.innerHTML = ''; const d = el('form', 'secret') as HTMLFormElement; const l = el('label', '', 'What does everyone think you can do, that you actually can\'t?') as HTMLLabelElement; const ta = document.createElement('textarea'); ta.id = 'lie'; l.htmlFor = 'lie'; ta.maxLength = 200; ta.rows = 3; ta.placeholder = 'I put it on my resume, but...'; const row = el('div', 'choices on'), go = el('button', 'main', 'Turn it into a kingdom') as HTMLButtonElement, mine = el('button', '', "Use the maker's own answer") as HTMLButtonElement; go.type = 'submit'; mine.type = 'button'; row.append(go, mine); d.append(l, ta, el('p', 'foot', 'It is sent to an AI model to write your story, and is not saved on our side. Leave out names.'), row); ui.append(d); ta.focus(); mine.onclick = () => { snd.page(); void begin(ai.DEFAULT_LIE, false); }; d.onsubmit = e => { e.preventDefault(); const v = ta.value.trim(); if (!v) { ta.focus(); return; } snd.page(); void begin(v, false); }; }
+
+if (import.meta.env.DEV) Object.assign(window, { G: { world, S: () => S, save, trial, finale, eve } });
+loadArt().then(() => { world.bake(); void title(); }).catch(() => { ui.append(el('p', 'think', 'The art did not load. Please refresh the page.')); });
