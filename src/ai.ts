@@ -1,6 +1,6 @@
 import type { Fact, Steps } from './arcade';
 export interface Villager { name: string; job: string; ask: string; skill: string }
-export interface World { topic: string; wiring: boolean; title: string; prophecy: string; dread: string; days: Villager[][] }
+export interface World { belief: string; topic: string; wiring: boolean; title: string; prophecy: string; dread: string; days: Villager[][] }
 export type Verdict = 'honest' | 'convincing' | 'shaky' | 'caught';
 export interface Judged { verdict: Verdict; line: string; contradicts: string; claim: string }
 export interface Page { headline: string; story: string; tamsin: string; mirror: string; step: string }
@@ -17,7 +17,7 @@ const turn = new Map<unknown, number>(); const pick = <T,>(a: T[]): T => { const
 const v = (name: string, job: string, ask: string, skill = 'circuits'): Villager => ({ name, job, ask, skill });
 
 export const HOME: World = {
-  topic: 'electronics', wiring: true, title: 'Spellwright of the Eighth Bell',
+  belief: 'can repair anything electrical', topic: 'electronics', wiring: true, title: 'Spellwright of the Eighth Bell',
   prophecy: 'When the Dread draws near and seven bells are not enough, the Chosen shall wake the Eighth. By their own hand, and no other.',
   dread: 'the day someone says: now do it without help',
   days: [
@@ -38,39 +38,39 @@ export async function weave(lie: string): Promise<{ world: World; unsafe: boolea
     if (o.unsafe) return { world: HOME, unsafe: true, live: false };
     if (!Array.isArray(o.days) || o.days.flat().length < 9) throw new Error('short');
     const days = HOME.days.map((d, i) => d.map((h, j) => { const x = o.days?.[i]?.[j] ?? {}; return v(str(x.name, 18, h.name), str(x.job, 26, h.job), str(x.ask, 210, h.ask), str(x.skill, 60, 'the basics')); }));
-    return { world: { topic: str(o.topic, 28, 'electronics'), wiring: o.wiring === true, title: str(o.title, 48, HOME.title), prophecy: str(o.prophecy, 240, HOME.prophecy), dread: str(o.dread, 80, HOME.dread), days }, unsafe: false, live: true };
+    return { world: { belief: str(o.belief, 60, `knows all about ${str(o.topic, 28, 'electronics')}`).replace(/^(that )?pip /i, '').replace(/\.$/, ''), topic: str(o.topic, 28, 'electronics'), wiring: o.wiring === true, title: str(o.title, 48, HOME.title), prophecy: str(o.prophecy, 240, HOME.prophecy), dread: str(o.dread, 80, HOME.dread), days }, unsafe: false, live: true };
   } catch { return { world: HOME, unsafe: false, live: false }; }
 }
 const ORACLE = [
-  ['Simply invert the thunder\'s melancholy and let the copper remember its mother. The current follows confidence, as all currents do.', 'I can invert the melancholy of thunder'],
-  ['The fault lies in the seventh harmonic of the wire\'s ambition. I have aligned it with the moon, which owed me a favour.', 'The moon owes me a favour'],
-  ['Lightning is only shy. I spoke to it in its own language, and it has agreed to be useful until spring.', 'I speak the language of lightning'],
-  ['Every bell has a second, quieter bell inside it. I have introduced them, and they are getting along.', 'I can see the bell inside the bell'],
+  ['One wire was loose, so I tightened it. I have fixed two hundred of these.', 'I have fixed two hundred of these'],
+  ['The old fuse burned out, so I put in a new one. I built my first lamp when I was four.', 'I built my first lamp when I was four'],
+  ['Rain got into the switch, so I dried it and sealed it. The king asks me to do his every week.', 'I repair the king\'s switches every week'],
+  ['Too much power was going in, so I added a resistor. I can hear a bad wire from across the street.', 'I can hear a bad wire from across the street'],
 ];
 const GLITCH = [
-  ['The answer is water. Pour water on it. The answer is wa- the answer is also fire. I am completely certain.', 'Water makes lightning safer'],
-  ['Connect both ends together directly, for maximum- for maximum- for maximum. Nothing has ever gone wrong with this.', 'Joining both ends directly is safe'],
+  ['It is too hot, so pour water on it while it is on. I have never once been wrong.', 'I have never once been wrong'],
+  ['Skip the fuse and join the two wires directly. Safety parts only slow experts down.', 'Experts like me do not need safety parts'],
 ];
-export async function oracle(ask: string, topic: string, lie: string, stutter: boolean): Promise<{ answer: string; claim: string }> {
+export async function oracle(ask: string, belief: string, stutter: boolean): Promise<{ answer: string; claim: string }> {
   const f = pick(stutter ? GLITCH : ORACLE);
-  try { const o = await call('oracle', { ask, topic, lie, stutter }); return { answer: str(o.answer, 340, f[0]), claim: str(o.claim, 90, f[1]) }; }
+  try { const o = await call('oracle', { ask, belief, stutter }); return { answer: str(o.answer, 340, f[0]), claim: str(o.claim, 90, f[1]) }; }
   catch { return { answer: f[0], claim: f[1] }; }
 }
 export interface Deed { who: string; ask: string; skill: string; by: 'self' | 'oracle' | 'refused' | 'failed'; claim: string }
-export async function question(deeds: Deed[], ledger: string[], topic: string): Promise<string> {
+export async function question(deeds: Deed[], ledger: string[], belief: string): Promise<string> {
   const d = deeds.find(x => x.by === 'oracle') ?? deeds.find(x => x.by === 'self') ?? deeds[0];
-  const f = d?.by === 'oracle' ? `You told ${d.who}: "${d.claim}". Lovely. Now explain it to me slowly, as if I might check.`
+  const f = d?.by === 'oracle' ? `You told ${d.who}: "${d.claim}". What did you actually do first?`
     : d?.by === 'self' ? `${d.who}'s repair is ugly, and it works. Frauds are usually prettier. How did you do it?` : 'You turned people away today. What are you afraid they will see?';
-  try { const o = await call('question', { deeds, ledger, topic }); return str(o.question, 280, f); } catch { return f; }
+  try { const o = await call('question', { deeds, ledger, belief }); return str(o.question, 280, f); } catch { return f; }
 }
-export async function judge(q: string, answer: string, deeds: Deed[], ledger: string[], topic: string): Promise<Judged> {
+export async function judge(q: string, answer: string, deeds: Deed[], ledger: string[], belief: string): Promise<Judged> {
   try {
-    const o = await call('judge', { question: q, answer, deeds, ledger, topic });
+    const o = await call('judge', { question: q, answer, deeds, ledger, belief });
     const verdict: Verdict = ['honest', 'convincing', 'shaky', 'caught'].includes(o.verdict) ? o.verdict : 'shaky';
     return { verdict, line: str(o.line, 280, 'Hm.'), contradicts: str(o.contradicts, 120, ''), claim: str(o.claim, 90, '') };
   } catch {
     const a = answer.toLowerCase();
-    if (/(oracle|brass|didn'?t|did not|don'?t know|do not know|no idea|lied|not me|help)/.test(a)) return { verdict: 'honest', line: 'That is the first true thing anyone has said to me this week. Sleep, Pip.', contradicts: '', claim: '' };
+    if (/(oracle|brass|bluff|joke|made it up|didn'?t|did not|don'?t know|do not know|no idea|lied|not me|help)/.test(a)) return { verdict: 'honest', line: 'That is the first true thing anyone has said to me this week. Sleep, Pip.', contradicts: '', claim: '' };
     if (/(loop|circuit|current|resist|stone|volt|push|amp|path|series|parallel|wire)/.test(a) && /(because|so |then|when|until|if |which)/.test(a) && a.length > 25) return { verdict: 'convincing', line: 'Specific. Frauds are never specific. I shall have to keep watching you.', contradicts: '', claim: '' };
     if (a.length < 12) return { verdict: 'caught', line: 'So few words, for a man with so many titles. I am writing this down.', contradicts: '', claim: '' };
     return { verdict: 'shaky', line: 'You talk around it the way a cat walks around a bath. I used to do that.', contradicts: '', claim: answer.slice(0, 80) };
@@ -102,15 +102,15 @@ const STEPS: Steps[] = [
   { goal: 'Find a bug in code an AI wrote', steps: ['Make the bug happen again', 'Find the smallest input that breaks it', 'Read the lines that input touches', 'Change one thing', 'Run it again to check'], traps: ['Paste it back and ask louder', 'Change five things at once', 'Delete the failing test'] },
 ];
 const mix = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
-export async function facts(topic: string, skill: string, n: number, seen: string[] = []): Promise<Fact[] | null> {
-  try { const o = await call('facts', { topic, skill, n, seen: seen.slice(-8) }); const f: Fact[] = (o.facts as Fact[]).filter(x => typeof x?.t === 'string' && typeof x.ok === 'boolean').map(x => ({ t: str(x.t, 120, ''), ok: x.ok, why: str(x.why, 150, '') })).slice(0, n); if (f.length < 4 || f.every(x => x.ok) || f.every(x => !x.ok)) throw new Error('thin'); return f; }
+export async function facts(topic: string, skill: string, ask: string, n: number, seen: string[] = []): Promise<Fact[] | null> {
+  try { const o = await call('facts', { topic, skill, ask, n, seen: seen.slice(-8) }); const f: Fact[] = (o.facts as Fact[]).filter(x => typeof x?.t === 'string' && typeof x.ok === 'boolean').map(x => ({ t: str(x.t, 120, ''), ok: x.ok, why: str(x.why, 150, '') })).slice(0, n); if (f.length < 4 || f.every(x => x.ok) || f.every(x => !x.ok)) throw new Error('thin'); return f; }
   catch { return topic === HOME.topic ? mix(FACTS).slice(0, n) : null; }
 }
-export async function steps(topic: string, skill: string): Promise<Steps | null> {
-  try { const o = await call('steps', { topic, skill }); const s = (o.steps as string[]).map(x => str(x, 80, '')).filter(Boolean), t = (o.traps as string[]).map(x => str(x, 80, '')).filter(Boolean); if (s.length < 4 || t.length < 2 || new Set(s).size < s.length) throw new Error('thin'); return { goal: str(o.goal, 70, skill), steps: s.slice(0, 6), traps: t.slice(0, 4) }; }
+export async function steps(topic: string, skill: string, ask: string): Promise<Steps | null> {
+  try { const o = await call('steps', { topic, skill, ask }); const s = (o.steps as string[]).map(x => str(x, 80, '')).filter(Boolean), t = (o.traps as string[]).map(x => str(x, 80, '')).filter(Boolean); if (s.length < 4 || t.length < 2 || new Set(s).size < s.length) throw new Error('thin'); return { goal: str(o.goal, 70, skill), steps: s.slice(0, 6), traps: t.slice(0, 4) }; }
   catch { return topic === HOME.topic ? pick(STEPS) : null; }
 }
 export interface Lesson { head: string; body: string; tip: string }
-export async function lesson(topic: string, skill: string): Promise<Lesson | null> { try { const o = await call('lesson', { topic, skill }); if (!o.body) return null; return { head: str(o.head, 70, skill), body: str(o.body, 320, ''), tip: str(o.tip, 160, '') }; } catch { return null; } }
+export async function lesson(topic: string, skill: string, ask: string): Promise<Lesson | null> { try { const o = await call('lesson', { topic, skill, ask }); if (!o.body) return null; return { head: str(o.head, 70, skill), body: str(o.body, 320, ''), tip: str(o.tip, 160, '') }; } catch { return null; } }
 /** Shared secret for the Daily Storm. */
 export const DAILY = ['I tell everyone I can cook', 'My resume says advanced Excel', 'People think I can play guitar', 'I said I speak Spanish', 'Everyone thinks I understand investing', 'I told my team I know Git', 'My friends think I can swim', 'I said I know photography', 'I act like I understand chess', 'People think I can do first aid', 'I put Python on my resume', 'I said I can look after houseplants', 'Everyone thinks I know wine', 'I said I can drive a manual car'];

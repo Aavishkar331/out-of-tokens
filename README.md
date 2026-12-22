@@ -36,18 +36,18 @@ One serverless endpoint, `api/ai.js`, with eight jobs that all return JSON:
 | facts | Writes true and false claims for **Strike the lies** |
 | steps | Writes a real task, in order, with traps, for **Catch the next step** |
 | lesson | Tamsin teaches one true thing before a job |
-| oracle | Writes Pip's confident nonsense, and the claim it commits him to |
+| oracle | Writes a confident answer for Pip, with a boast he will have to defend |
 | question | Vesk picks a deed or a contradiction to press on |
 | judge | Reads the player's typed answer against every earlier claim |
 | chronicle | Writes the newspaper ending, then a kind note to the real player |
 
 The AI judges words. Code decides all scores, so a strange reply can't break a run.
 
-**Free models:** Groq `openai/gpt-oss-120b` and `openai/gpt-oss-20b`, then `qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`, then Gemini Flash-Lite. If none answer, the game says so and plays a handwritten story about electronics.
+**Free models:** Groq `openai/gpt-oss-120b` first, then `qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`, `openai/gpt-oss-20b`, then Gemini Flash-Lite. If none answer, the game says so and plays a handwritten story about electronics.
 
 ## The minigames
 
-- **Strike the lies:** claims about your skill pop up. Hit the false ones before they escape, and let the true ones go. It is practice at catching an AI that sounds sure.
+- **Strike the lies:** the Oracle makes claims about your subject, one at a time. Strike the false ones and let the true ones pass. You always see why. It is practice at catching an AI that sounds sure.
 - **Catch the next step:** steps of a real task fall in three lanes. Stand under the one that comes next.
 - **Wire the bell:** real circuits, used when the secret is electronics and in the Workshop.
 
