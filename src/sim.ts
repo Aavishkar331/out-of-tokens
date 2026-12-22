@@ -1,0 +1,106 @@
+// The rules of the world. Pure logic: a program goes in, a list of events comes out.
+export interface Obj { id: string; name: string; note?: string; spr: string; x: number; y: number; solid?: boolean; item?: boolean; tag?: string; bad?: string; guards?: string; eats?: string; needs?: string; asleep?: boolean; gone?: boolean; w?: number; h?: number }
+export type Goal = { bring: string } | { bin: string[]; keep: string[] };
+export interface Room { id: string; title: string; want: string; map: string[]; objs: Obj[]; start: [number, number]; goal: Goal; par: number; budget: number; battery?: number; hint: string; floor?: number }
+export interface Step { do: string; what?: string | string[]; to?: string }
+export interface Program { steps: Step[]; avoid?: string[]; quiet?: boolean; careful?: boolean }
+export interface State { room: Room; objs: Obj[]; fire: Set<number>; x: number; y: number; hold: string | null; used: number; ended: '' | 'win' | 'fail'; binned: string[] }
+export type Ev = { t: 'move'; x: number; y: number; slow?: boolean } | { t: 'take' | 'drop' | 'gone' | 'wake' | 'feed' | 'open'; id: string; x?: number; y?: number } | { t: 'douse' | 'boom' | 'burn' | 'dead' } | { t: 'say'; text: string } | { t: 'end'; win: boolean; text: string; lesson?: string };
+export const W = 13, H = 8;
+const D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+export function fresh(room: Room): State {
+  const fire = new Set<number>(); room.map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'F') fire.add(y * W + x); }));
+  return { room, objs: room.objs.map(o => ({ ...o })), fire, x: room.start[0], y: room.start[1], hold: null, used: 0, ended: '', binned: [] };
+}
+const near = (ax: number, ay: number, b: Obj) => { const w = b.w ?? 1, h = b.h ?? 1; const dx = Math.max(b.x - ax, 0, ax - (b.x + w - 1)), dy = Math.max(b.y - ay, 0, ay - (b.y + h - 1)); return [dx, dy]; };
+export const covers = (o: Obj, x: number, y: number) => !o.gone && x >= o.x && x < o.x + (o.w ?? 1) && y >= o.y && y < o.y + (o.h ?? 1);
+export function run(s: State, p: Program): Ev[] {
+  const ev: Ev[] = [], room = s.room, get = (id?: string | null) => s.objs.find(o => o.id === id && !o.gone), avoid = new Set(p.avoid ?? []), careful = !!p.careful;
+  if (careful) { avoid.add('fire'); s.objs.forEach(o => (o.asleep || o.guards) && avoid.add(o.id)); }
+  const fail = (text: string, lesson: string) => { s.ended = 'fail'; ev.push({ t: 'end', win: false, text, lesson }); return false; };
+  const say = (text: string) => { ev.push({ t: 'say', text }); return false; };
+  const wall = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || room.map[y][x] === '#';
+  const block = (x: number, y: number) => wall(x, y) || s.objs.some(o => o.solid && covers(o, x, y));
+  const shy = (x: number, y: number) => (avoid.has('fire') && s.fire.has(y * W + x)) || s.objs.some(o => !o.gone && avoid.has(o.id) && (o.asleep || o.guards) && Math.max(...near(x, y, o)) <= (o.asleep ? 2 : 1));
+  const path = (o: Obj, safe: boolean) => {
+    const prev = new Map<number, number>([[s.y * W + s.x, -1]]), q = [s.y * W + s.x];
+    for (let i = 0; i < q.length; i++) { const x = q[i] % W, y = (q[i] / W) | 0, [dx, dy] = near(x, y, o); if (o.solid ? dx + dy === 1 : dx + dy === 0) { const out: number[] = []; for (let c = q[i]; prev.get(c) !== -1; c = prev.get(c)!) out.push(c); return out.reverse(); }
+      for (const [a, b] of D) { const n = (y + b) * W + x + a; if (prev.has(n) || block(x + a, y + b) || (o.id === 'fire' && s.fire.has(n)) || (safe && shy(x + a, y + b))) continue; prev.set(n, q[i]); q.push(n); } }
+    return null;
+  };
+  const go = (o: Obj): boolean => {
+    const r = path(o, true);
+    if (!r) { const door = s.objs.find(d => d.needs && d.solid && !d.gone); if (path(o, false)) return say(avoid.has('fire') && s.fire.size ? 'I can\'t get there without touching the fire. So I stopped.' : 'I can\'t get there without passing what you told me to avoid.'); return say(door ? 'There is a locked door in the way. You did not mention the door.' : `I can't reach the ${o.name}.`); }
+    for (const n of r) {
+      s.x = n % W; s.y = (n / W) | 0; s.used += careful ? 2 : 1; ev.push({ t: 'move', x: s.x, y: s.y, slow: careful || p.quiet });
+      if (s.fire.has(n)) { ev.push({ t: 'burn' }); return fail('It walked straight through the fire.', 'You never told it to avoid the fire.'); }
+      const z = s.objs.find(a => !a.gone && a.asleep && Math.max(...near(s.x, s.y, a)) <= 2); if (z && !p.quiet) { z.asleep = false; ev.push({ t: 'wake', id: z.id }); return fail(`Robots beep when they walk. You woke the ${z.name}.`, 'You never told it to be quiet.'); }
+      if (room.battery && s.used >= room.battery && !(get('you') && n === r[r.length - 1] && o.id === 'you')) { ev.push({ t: 'dead' }); return fail('The battery died on the way.', careful ? 'Being careful is slow. Say exactly what to avoid instead.' : 'Too many steps. Find a shorter plan.'); }
+    }
+    return true;
+  };
+  const drop = () => { const h = get(s.hold); if (h) { h.x = s.x; h.y = s.y; ev.push({ t: 'drop', id: h.id, x: s.x, y: s.y }); } s.hold = null; };
+  const take = (o: Obj): boolean => {
+    if (s.hold === o.id) return true; if (o.id === 'you') return say('I am not strong enough to carry you. Sorry.'); if (!o.item && !o.guards) return say(`The ${o.name} is too heavy to carry.`); if (!go(o)) return false;
+    const g = s.objs.find(a => !a.gone && a.guards === o.id); if (g) { ev.push({ t: 'wake', id: g.id }); return fail(`The ${g.name} attacked. It was guarding the ${o.name}.`, `You never told it to deal with the ${g.name} first.`); }
+    if (o.guards) { ev.push({ t: 'wake', id: o.id }); return fail(`It tried to pick up an angry ${o.name}.`, `Give the ${o.name} something it likes instead.`); }
+    if (s.hold) drop(); s.hold = o.id; ev.push({ t: 'take', id: o.id }); return true;
+  };
+  const lose = (id: string) => { const o = get(id)!; o.gone = true; if (s.hold === id) s.hold = null; ev.push({ t: 'gone', id }); };
+  const give = (o: Obj, to: Obj): boolean => {
+    if (o.id === to.id) return say('That is the same thing twice.'); if (!take(o) || !go(to)) return false;
+    if (to.id === 'you') {
+      if (o.bad) { lose(o.id); return fail(o.bad, `You said "${o.tag ?? o.name}". It brought one.`); }
+      if ('bring' in room.goal && room.goal.bring === o.id) { s.ended = 'win'; ev.push({ t: 'end', win: true, text: `You got the ${o.name}.` }); return false; }
+      drop(); say(`Here is the ${o.name}. As requested.`); return true;
+    }
+    if (to.id === 'bin') { lose(o.id); s.binned.push(o.id); if ('bin' in room.goal) { if (room.goal.keep.includes(o.id)) return fail(`It threw away your ${o.name}.`, 'You did not say what counts as trash.'); } else if ('bring' in room.goal && room.goal.bring === o.id) return fail(`It threw away the ${o.name}.`, 'That was the thing you needed.'); return true; }
+    if (to.id === 'fire') return use(o, to);
+    if (to.needs) return use(o, to);
+    if (to.eats) { if ('bring' in room.goal && room.goal.bring === o.id) { lose(o.id); return fail(`The ${to.name} ate your ${o.name}.`, `Give the ${to.name} its own food.`); } if (to.eats !== o.id) { drop(); return say(`The ${to.name} does not want the ${o.name}.`); } lose(o.id); to.guards = undefined; to.eats = undefined; ev.push({ t: 'feed', id: to.id }); return true; }
+    if (to.asleep) { to.asleep = false; ev.push({ t: 'wake', id: to.id }); return fail(`It put the ${o.name} on the sleeping ${to.name}.`, 'Let him sleep.'); }
+    drop(); return true;
+  };
+  const fireAt = (): Obj | null => { if (!s.fire.size) return null; let best = -1, bd = 1e9; for (const f of s.fire) { const d = Math.abs(f % W - s.x) + Math.abs(((f / W) | 0) - s.y); if (d < bd) { bd = d; best = f; } } return { id: 'fire', name: 'fire', spr: '', x: best % W, y: (best / W) | 0, solid: true }; };
+  const use = (o: Obj | undefined, to?: Obj): boolean => {
+    if (!to) { if (!o) return say('Use what, exactly?'); const tool: Obj = o; const d = s.objs.find(a => !a.gone && a.solid && a.needs === tool.id); if (d) return use(tool, d); if (tool.tag === 'bucket' && s.fire.size) return use(tool, fireAt()!); if (!take(tool)) return false; return say(`I am now using the ${tool.name}. Nothing happened.`); }
+    if (to.id === 'fire') { const b = o ?? s.objs.filter(a => !a.gone && a.tag === 'bucket').sort((a, c) => Math.abs(a.x - s.x) + Math.abs(a.y - s.y) - Math.abs(c.x - s.x) - Math.abs(c.y - s.y))[0]; if (!b) { ev.push({ t: 'burn' }); return fail('It tried to put out the fire with its hands.', 'Tell it what to use.'); } if (!take(b)) return false; const f = fireAt(); if (!f) return say('What fire?'); avoid.add('fire'); if (!go(f)) return false; if (b.id === 'water') { lose(b.id); s.fire.clear(); ev.push({ t: 'douse' }); return true; } if (b.id === 'oil') { ev.push({ t: 'boom' }); return fail('It threw OIL on the fire.', o ? 'You asked for that one.' : 'There are two buckets. It took the nearest one.'); } if ('bring' in room.goal && room.goal.bring === b.id) { lose(b.id); return fail(`It threw your ${b.name} into the fire.`, 'Pick something that puts out fire.'); } lose(b.id); say(`I threw the ${b.name} into the fire. It is a bigger fire now.`); return true; }
+    if (to.needs) { if (!o) { if (s.hold === to.needs) o = get(to.needs); else { if (!go(to)) return false; return say('The door is locked. Something should open it.'); } } if (!o || !take(o) || !go(to)) return false; if (o.id !== to.needs) return say(`The ${o.name} does not open the ${to.name}.`); lose(o.id); to.solid = false; to.gone = true; ev.push({ t: 'open', id: to.id }); return true; }
+    return o ? give(o, to) : go(to);
+  };
+  const tidy = () => { if (!s.ended && 'bin' in room.goal && room.goal.bin.every(b => s.binned.includes(b))) { s.ended = 'win'; ev.push({ t: 'end', win: true, text: 'The room is clean, and nothing important is in the bin.' }); } return ev; };
+  const find = (id?: string) => (id === 'fire' ? fireAt() ?? undefined : get(id));
+  for (const st of p.steps.slice(0, 14)) {
+    const whats = Array.isArray(st.what) ? st.what : [st.what], to = find(st.to);
+    for (const id of whats) {
+      const o = find(id); if (id && !o) { if (s.binned.includes(id)) continue; say(id === 'fire' ? 'There is no fire.' : 'I can\'t find that here.'); return tidy(); } let ok = true;
+      switch (st.do) {
+        case 'go': ok = o ? o.id === 'fire' ? (ev.push({ t: 'burn' }), fail('It went to the fire. As instructed.', 'It does what you say.')) : go(o) : say('Go where?'); break;
+        case 'take': ok = o ? take(o) : say('Take what?'); break;
+        case 'give': ok = o && to ? give(o, to) : say(o ? 'Give it to whom?' : 'Give what?'); break;
+        case 'use': ok = use(o, to); break;
+        case 'open': ok = o ? use(undefined, o) : say('Open what?'); break;
+        case 'hit': if (!o) ok = say('Hit what?'); else if (o.id === 'you') ok = say('I would never. Probably.'); else if (o.id === 'fire') { ev.push({ t: 'burn' }); ok = fail('It punched the fire.', 'Fire does not mind being punched.'); } else { if (!go(o)) { ok = false; break; } if (o.asleep || o.guards) { ev.push({ t: 'wake', id: o.id }); ok = fail(`It hit the ${o.name}. The ${o.name} hit back.`, 'Violence costs tokens too.'); } else if (o.needs) ok = fail('It punched the door until it broke. The robot broke, not the door.', 'There is a key.'); else if ('bring' in room.goal && room.goal.bring === o.id || 'keep' in room.goal && room.goal.keep.includes(o.id)) { lose(o.id); ok = fail(`It smashed the ${o.name}.`, 'It does what you say.'); } else say(`I hit the ${o.name}. I feel nothing.`); } break;
+        case 'drop': drop(); break;
+        case 'wait': s.used += 2; say('Waiting. This is my best skill.'); break;
+        case 'say': { const z = s.objs.find(a => !a.gone && a.asleep); if (z) { z.asleep = false; ev.push({ t: 'wake', id: z.id }); ok = fail(`It said that out loud. The ${z.name} woke up.`, 'Talking is not quiet.'); } else say('I said it. Nobody replied.'); break; }
+        default: ok = say('I don\'t know how to do that.');
+      }
+      if (!ok) return tidy();
+    }
+  }
+  return tidy();
+}
+/** Words cost a token each; long words cost more, like the real thing. */
+export const tokens = (text: string) => (text.normalize('NFC').match(/[\p{L}\p{N}'\u2019\u0900-\u097f]+/gu) ?? []).reduce((n, w) => n + (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w) ? [...w].length : Math.ceil([...w].length / 8)), 0);
+/** Small offline parser: used when no AI model answers, and for tests. */
+export function parse(text: string, s: State): Program {
+  let t = ' ' + text.toLowerCase().replace(/[^\p{L}\p{N}' ,.]/gu, ' ') + ' '; const p: Program = { steps: [], avoid: [] };
+  if (/ (quiet|quietly|silent|silently|softly|sneak) /.test(t.replace(/[,.]/g, ' '))) p.quiet = true; if (/ (careful|carefully|safely) /.test(t.replace(/[,.]/g, ' '))) p.careful = true;
+  const objs = s.objs.filter(o => !o.gone), all = (c: string) => { const hits: { i: number; id: string }[] = []; const w = c.replace(/[.,]/g, ' '); if (/ fire/.test(w)) hits.push({ i: w.search(/ fire/), id: 'fire' }); if (/ (me|you|here) /.test(w)) hits.push({ i: w.search(/ (me|you|here) /), id: 'you' }); for (const o of [...objs].sort((a, b) => b.name.length - a.name.length)) { const i = w.indexOf(' ' + o.name); if (i >= 0 && o.id !== 'you' && !hits.some(h => h.i === i)) hits.push({ i, id: o.id }); } for (const o of [...objs].sort((a, b) => Math.abs(a.x - s.x) + Math.abs(a.y - s.y) - Math.abs(b.x - s.x) - Math.abs(b.y - s.y))) for (const k of [o.tag, o.name.split(' ')[0]]) if (k) { const i = w.indexOf(' ' + k); if (i >= 0 && !hits.some(h => h.id === o.id) && !hits.some(h => objs.find(q => q.id === h.id)?.tag === o.tag && o.tag) && !hits.some(h => h.i === i)) hits.push({ i, id: o.id }); } return hits.sort((a, b) => a.i - b.i).map(h => h.id); };
+  t = t.replace(/ (?:and )?(?:avoid|avoiding|without touching|don't touch|dont touch|around) ([^,.]*?)(?=,|\.| and | then |$)/g, (_, x) => { p.avoid!.push(...all(' ' + x + ' ')); return ' '; });
+  for (const c0 of t.split(/,|\.| then | and /)) { const c = ' ' + c0.trim() + ' '; if (!c.trim()) continue; const ids = all(c), items = ids.filter(i => i !== 'you'), trash = objs.filter(o => o.tag === 'trash').map(o => o.id);
+    if (/ clean /.test(c)) p.steps.push({ do: 'give', what: objs.filter(o => o.item).map(o => o.id), to: 'bin' }); else if (/ (bin|throw away|trash) /.test(c) && / (all|trash|everything) /.test(c)) p.steps.push({ do: 'give', what: / everything /.test(c) ? objs.filter(o => o.item).map(o => o.id) : trash, to: 'bin' });
+    else if (/ (bring|get|fetch) /.test(c)) p.steps.push({ do: 'give', what: items[0], to: 'you' }); else if (/ (give|feed|put|pour|throw) /.test(c)) { const a = items.find(i => objs.find(o => o.id === i)?.item), b = ids.find(i => i !== a); p.steps.push({ do: 'give', what: a, to: b }); } else if (/ use /.test(c)) p.steps.push({ do: 'use', what: items[0], to: items[1] }); else if (/ (open|unlock) /.test(c)) p.steps.push({ do: 'open', what: items[0] }); else if (/ (take|grab|pick) /.test(c)) p.steps.push({ do: 'take', what: items[0] }); else if (/ (hit|punch|kick|attack) /.test(c)) p.steps.push({ do: 'hit', what: items[0] }); else if (/ (go|walk|run) /.test(c)) p.steps.push({ do: 'go', what: ids[0] }); }
+  return p;
+}

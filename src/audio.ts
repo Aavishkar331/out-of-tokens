@@ -35,4 +35,10 @@ export const thunder = () => { noise(2.8, 160, 0.9, 'lowpass'); noise(0.25, 1800
 export const roar = () => { tone(74, 2.6, 0.34, 'sawtooth', 0, true, 42); noise(2.3, 240, 0.5, 'lowpass'); };
 export const oracleHum = () => [220, 277, 330].forEach((f, i) => tone(f, 1.6, 0.045, 'square', i * 0.12, true, f * 1.01));
 const track = new Audio(); track.loop = true; track.volume = 0.32; let now = '';
-export function music(name: 'title' | 'day' | 'night' | 'storm' | '') { if (now === name) return; now = name; if (!name) { track.pause(); return; } track.src = `/music/${name}.ogg`; track.muted = muted; if (ac) void track.play().catch(() => {}); }
+export function music(name: 'title' | 'play' | '') { if (now === name) return; now = name; if (!name) { track.pause(); return; } track.src = `/music/${name}.ogg`; track.muted = muted; if (ac) void track.play().catch(() => {}); }
+
+export const beep = () => tone(880 + Math.random() * 60, 0.05, 0.03, 'square', 0, false);
+export const boom = () => { noise(1.4, 220, 1.1, 'lowpass'); noise(0.5, 1200, 0.4); tone(90, 0.9, 0.4, 'sawtooth', 0, true, 30); };
+export const splash = () => noise(0.7, 1500, 0.4);
+export const lowBat = () => [660, 440, 220].forEach((f, i) => tone(f, 0.22, 0.09, 'square', i * 0.2, false));
+export const cluck = () => [900, 1200, 700].forEach((f, i) => tone(f, 0.09, 0.09, 'sawtooth', i * 0.08, false, f * 0.6));

@@ -1,61 +1,53 @@
-# The Chosen One (Allegedly)
+# Out of Tokens
 
-**Every day I let AI do my work. This is the week it stops answering.**
+**Your robot does exactly what you say. Every word costs a token.**
 
-A story game about a real daily problem: I have work I could learn from, I hand it to AI, and then I can't explain my own work. You play Pip, who skipped every lesson, lets a brass Oracle do his job, and is mistaken for the Chosen One. After three days the Oracle goes silent, in front of everyone.
+## The real problem
+
+Every day I tell an AI what to do. It does exactly what I said, which is never what I meant. I explain again, and again, and then I hit my limit. This game is that day.
+
+You are stuck in bed on exam morning. You can't move. You can only type to a robot, and it takes every word literally. "Bring coffee" sends it straight through a fire, because you never said to avoid the fire.
 
 ## How to play
 
-- Walk with arrows or WASD, or tap where you want to go. **E** talks.
-- Three villagers need help each day, and you have three candles.
-- **Ask the Oracle:** free, instant, impressive. You learn nothing, and it starts to fail the more you rely on it.
-- **Do it yourself:** costs two candles. You play a real task about your own secret, and you learn real things from it.
-- **Admit you can't:** costs a little Faith.
-- Each night Inquisitor Vesk asks how your work was done. Type anything. She remembers your lies.
-- On the last night you face the Eighth Bell without the Oracle.
+Type what you want and press Enter. Use any words, in any language.
 
-At 100 Suspicion you are exposed. At 100 Faith you are sent up the tower early. There are 4 endings.
-
-## The twist
-
-Skill is not a number the game gives you. The final trial tests the same real skill as the week's jobs. If you let the Oracle do them all, *you, the player*, never saw the answers. Lies reset each run. Craft carries over.
+- Each word costs 1 token. Words over 8 letters cost more.
+- The robot never fixes your sentence. If you leave something out, you find out what.
+- Every room has a par. Clear it, then try to say it in fewer.
 
 ## Modes
 
-- **Story:** type something people think you can do but can't. AI builds the villagers, the jobs and the final trial around that exact skill. Say cooking and you get split stews. Say Kubernetes and you get crashing container ships.
-- **Daily Storm:** the same secret for everyone, new each day, with a streak.
-- **Circuit Workshop:** endless circuits against the clock.
+- **Story:** ten handmade rooms.
+- **Daily:** the same three rooms for everyone, new each day, with a streak.
+- **Endless:** 30 tokens, new rooms forever. Each room pays back a little.
+
+## The twist
+
+It is prompt golf. The skill you practise is the real one: before you press send, ask what you left out.
 
 ## How AI is used
 
-One serverless endpoint, `api/ai.js`, with eight jobs that all return JSON:
+The AI is the control scheme. `api/plan.js` asks a language model to compile the player's sentence into a tiny program:
 
-| Job | What it does |
-| --- | --- |
-| weave | Finds the skill inside the player's secret, then writes a title, prophecy and nine villagers who need that skill |
-| facts | Writes true and false claims for **Strike the lies** |
-| steps | Writes a real task, in order, with traps, for **Catch the next step** |
-| lesson | Tamsin teaches one true thing before a job |
-| oracle | Writes a confident answer for Pip, with a boast he will have to defend |
-| question | Vesk picks a deed or a contradiction to press on |
-| judge | Reads the player's typed answer against every earlier claim |
-| chronicle | Writes the newspaper ending, then a kind note to the real player |
+```
+"sneak past him, grab my laptop, no fire"
+-> give laptop to you | avoid fire | quiet
+```
 
-The AI judges words. Code decides all scores, so a strange reply can't break a run.
+It is told to act as a strict compiler: never help, never complete, never warn. The game shows what it understood, so a mistake is never a mystery.
 
-**Free models:** Groq `openai/gpt-oss-120b` first, then `qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`, `openai/gpt-oss-20b`, then Gemini Flash-Lite. If none answer, the game says so and plays a handwritten story about electronics.
+The AI never decides what happens. `src/sim.ts` runs the program with fixed rules, so the same plan always gives the same result. Temperature is 0 and answers are cached.
 
-## The minigames
+**Free models:** Groq `openai/gpt-oss-120b`, then `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, `llama-3.3-70b-versatile`, then Gemini Flash-Lite. If none answer, a small offline parser takes over for simple sentences.
 
-- **Strike the lies:** the Oracle makes claims about your subject, one at a time. Strike the false ones and let the true ones pass. You always see why. It is practice at catching an AI that sounds sure.
-- **Catch the next step:** steps of a real task fall in three lanes. Stand under the one that comes next.
-- **Wire the bell:** real circuits, used when the secret is electronics and in the Workshop.
+## How rooms are made and checked
 
-## How puzzles are made and checked
+Story rooms are handmade. Daily and Endless rooms are built by `src/rooms.ts` from parts: fire, locked door, sleeping roommate, chicken, lookalike items. Each one is simulated before you see it. It must be solvable, and removing any single word group from the solution must make it fail, so every room needs all of it.
 
-Claims and steps come from the model with a low temperature and are checked for shape before play: a claim set needs both true and false items, and a task needs at least four different steps. Every claim shows the right answer afterwards. The model can still be wrong, which is rather the point of the game.
+## Scoring
 
-Circuits in `src/circuit.ts` are built from a working solution, scrambled, and solved with nodal analysis in real volts, ohms and amps. Any wiring that gives the bell the right current counts.
+The score is the tokens in your winning attempt. Three stars at or under par, two within 3 tokens of it, one after that.
 
 ## Run it
 
@@ -64,12 +56,11 @@ npm install
 npm run dev
 ```
 
-`npm run dev` uses the handwritten text. For live AI, set `GROQ_API_KEY` (and optionally `GEMINI_API_KEY`) in Vercel, or run `vercel dev`.
+`npm run dev` uses the offline parser. For the AI, set `GROQ_API_KEY` (and optionally `GEMINI_API_KEY`) in Vercel, or run `vercel dev`.
 
 ## Known limits
 
-- Free AI tiers have daily caps. Past them, you get the handwritten story instead of your own.
-- Daily Storm streaks and best scores are stored in the browser. There is no online leaderboard.
-- The game is in English only.
+- Free AI tiers have daily caps. Past them you get the offline parser, which only knows simple English.
+- Scores and streaks are stored in your browser. There is no online leaderboard.
 
 See [CREDITS.md](CREDITS.md).

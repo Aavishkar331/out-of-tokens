@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>The Chosen One (Allegedly)</title><meta name="description" content="A story game about letting AI do your work, and the week it stops answering."><meta name="theme-color" content="#1c1a2b">
-<link rel="icon" href="/art/f_oracle.png"></head>
-<body><canvas id="world" aria-label="The village of Bellhaven"></canvas>
-<div id="hud" hidden><div class="obj"><b id="day"></b><span id="goal"></span></div>
-<div class="meters"><label title="At 100 they send you to the tower early">Faith<i class="bar faith"><u></u></i></label><label title="At 100 you are exposed">Suspicion<i class="bar sus"><u></u></i></label></div>
-<div class="stats"><span id="candles"></span><span id="craft"></span><button id="ledgerBtn">Lies <b>0</b></button><button id="menu">Menu</button><button id="mute" aria-label="Sound"></button></div></div>
-<canvas id="map" width="64" height="48" hidden aria-hidden="true"></canvas>
-<button id="act" hidden></button><button id="endDay" hidden>End the day</button><div id="toast" role="status"></div>
-<div id="ui"></div><script type="module" src="/src/main.ts"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Out of Tokens</title><meta name="description" content="A game about telling an AI what to do. It does exactly what you said. Every word costs a token."><meta name="theme-color" content="#1b1828"><link rel="icon" href="/art/f_robot.png">
+<meta property="og:title" content="Out of Tokens"><meta property="og:description" content="Your robot does exactly what you say. Every word costs a token."></head>
+<body><main id="game" hidden>
+<header><div><b id="where"></b><h1 id="want"></h1></div><div class="wallet"><span>Tokens left</span><strong id="left"></strong><i><u id="bar"></u></i></div><nav><button id="menu">Menu</button><button id="mute">Sound on</button></nav></header>
+<div id="stage"><canvas id="room" aria-label="Your room, seen from above"></canvas><div id="card" hidden></div></div>
+<footer><div id="talk"><img src="/art/f_robot.png" alt=""><p id="say" role="status"></p><p id="plan" aria-label="What the robot understood"></p></div>
+<form id="chat"><input id="msg" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Tell the robot what to do"><span id="cost">0 tokens</span><button class="main" id="send">Send</button></form>
+<div id="under"><button id="hint">Hint</button><button id="reset">Restart room</button><span id="par"></span></div></footer>
+</main><div id="screen"></div><script type="module" src="/src/main.ts"></script></body></html>
